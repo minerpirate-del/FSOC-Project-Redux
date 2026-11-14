@@ -17,6 +17,7 @@ if (-not (Test-Path $file)) {
 
 Add-Content -Path $file -Value ("- " + $now.ToString("HH:mm") + " - " + $Message)
 
-git -C $repo add -A
-git -C $repo commit -m "log: $Message"
+$short = if ($Message.Length -gt 60) { $Message.Substring(0,60) + "..." } else { $Message }
+git -C $repo add docs/log
+git -C $repo commit -m "log: $short"
 if ($Push) { git -C $repo push }
