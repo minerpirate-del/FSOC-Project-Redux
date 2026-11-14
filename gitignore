@@ -1,0 +1,39 @@
+# Simulation output
+sim/*
+!sim/.gitkeep
+*.ghw
+*.vcd
+*.fst
+*.cf
+work/
+work-obj*.cf
+transcript
+vsim.wlf
+modelsim.ini
+
+# Vivado
+*.jou
+*.log
+*.str
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+*.runs/
+*.gen/
+*.xpr.bak
+
+# Quartus
+db/
+incremental_db/
+output_files/
+*.qws
+*.rpt
+*.summary
+
+# OS / editor
+.DS_Store
+*.swp
+.vscode/
+.idea/
