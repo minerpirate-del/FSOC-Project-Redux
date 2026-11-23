@@ -1,5 +1,10 @@
+-- Testbench created online at:
+--   https://www.doulos.com/knowhow/perl/vhdl-testbench-creation-using-perl/
+-- Copyright Doulos Ltd
+
 library IEEE;
 use IEEE.Std_logic_1164.all;
+use IEEE.Numeric_Std.all;
 
 entity pin_tb is
 end;
@@ -7,100 +12,110 @@ end;
 architecture bench of pin_tb is
 
   component pin
-    generic ( gen_clk_mult     : real     := 62.5; -- 2000-64000 step 0.125
-              gen_clk_div      : positive := 1; -- 1-106 step 1
-              gen_out_div      : real     := 7.5;-- 128 step 0.125
-              gen_clkin_period : real     := 83.333 ); -- signaling clock period
-    port ( port_clk   : in std_logic; --clock pin
-           port_reset : in std_logic; -- active high reset
-           port_dataout_enc : out std_logic_vector(9 downto 0); -- 10 bit output from the 8b encoder
-           port_dataout_dec : out std_logic_vector(7 downto 0); -- 8 bit output from the 8b encoder
-           port_ko          : out std_logic; -- k flag indicator for decoder
-           port_code_err    : out std_logic; -- indicates if the 10 bits going into the decoder are invalid
-           port_disp_err    : out std_logic; -- disparity flag
-           port_valid_in_ser  : in  std_logic; --ACTIVE LOW MUST SWAP IF DESIRED, signals to ser if data_in_ser is valid
-           port_data_in_ser   : in  std_logic_vector(7 downto 0); -- data in for the ser
-           port_valid_out_ser : out std_logic; -- low when ser is idle, high when pushing the bit
-           
-           port_ready_ser     : out std_logic; -- ready signal to ser, ser will update to let you know its ready for the next input
-           port_valid_in_des  : in  std_logic; -- counterpart of valid out, lets des know the current data is real (this seems unideal for single like data transmission and may need to be held high)
-           port_data_out_des  : out std_logic_vector(7 downto 0); -- output of des
-           port_valid_out_des : out std_logic; --signals that data_out is complete, should be high before sampling ^^
-           
-           
-           
-           port_data_in_des : in std_logic; -- des input
-           port_data_out_ser  : out std_logic; -- ser output
-           port_rx : in  std_logic; -- rx from gui
-           port_tx : out std_logic ); -- tx from gui
-           
-  -----------------------------------------------------------------------------------
-  -- everything here may want to be completely internal signal wise for the end goal
-  -----------------------------------------------------------------------------------
+    generic ( gen_clk_mult     : real     := 8.0;
+              gen_clk_div      : positive := 1;
+              gen_out_div      : real     := 1.0;
+              gen_clkin_period : real     := 8.0 );
+    port ( port_clk   : in std_logic;
+           port_reset : in std_logic;
+           port_data_out_ser  : out std_logic;
+           port_data_in_des : in std_logic;
+           port_rx : in  std_logic;
+           port_tx : out std_logic;
+          port_valid_in_des  : in  std_logic;
+           port_data_out_des  : out std_logic_vector(7 downto 0);
+           port_valid_out_des : out std_logic;
+           port_valid_out_ser : out std_logic;
+           port_dataout_enc : out std_logic_vector(9 downto 0);
+           port_dataout_dec : out std_logic_vector(7 downto 0);
+           port_ko          : out std_logic;
+           port_code_err    : out std_logic;
+           port_disp_err    : out std_logic
+           );
   end component;
 
-  signal sig_clk   : std_logic := '0';
-  signal sig_reset : std_logic := '1';
-  signal sig_dataout_enc : std_logic_vector(9 downto 0);
-  signal sig_dataout_dec : std_logic_vector(7 downto 0);
-  signal sig_ko          : std_logic;
-  signal sig_code_err    : std_logic;
-  signal sig_disp_err    : std_logic;
-  signal sig_valid_in_ser  : std_logic := '0';
-  signal sig_data_in_ser   : std_logic_vector(7 downto 0) := (others => '0');
-  signal sig_valid_out_ser : std_logic;
-  signal sig_data_out_ser  : std_logic;
-  signal sig_ready_ser     : std_logic;
-  signal sig_valid_in_des  : std_logic := '0';
-  signal sig_data_out_des  : std_logic_vector(7 downto 0);
-  signal sig_valid_out_des : std_logic;
-  signal sig_data_in_des : std_logic;
-  signal sig_rx : std_logic := '1';
-  signal sig_tx : std_logic;
+  signal port_clk: std_logic:='0';
+  signal port_reset: std_logic:='1';
+  signal port_data_out_ser: std_logic;
+  signal port_data_in_des: std_logic;
+  signal port_rx: std_logic;
+  signal port_tx: std_logic;
+  signal port_valid_in_des: std_logic;
+  signal port_data_out_des: std_logic_vector(7 downto 0);
+  signal port_valid_out_des: std_logic;
+  signal port_valid_out_ser: std_logic;
+  signal port_dataout_enc: std_logic_vector(9 downto 0);
+  signal port_dataout_dec: std_logic_vector(7 downto 0);
+  signal port_ko: std_logic;
+  signal port_code_err: std_logic;
+  signal port_disp_err: std_logic ;
+
+  constant clock_period: time := 10 ns;
+  signal stop_the_clock: boolean;
 
 begin
 
-  -- simulation-only generics: 8 ns in, x8 /1 => 1 GHz VCO, 1 ns fastclk
-  inst_uut : pin
-    generic map ( gen_clk_mult     => 8.0,
-                  gen_clk_div      => 1,
-                  gen_out_div      => 1.0,
-                  gen_clkin_period => 8.0 )
-    port map ( port_clk            => sig_clk,
-               port_reset          => sig_reset,
-               port_dataout_enc    => sig_dataout_enc,
-               port_dataout_dec    => sig_dataout_dec,
-               port_ko             => sig_ko,
-               port_code_err       => sig_code_err,
-               port_disp_err       => sig_disp_err,
-               port_valid_in_ser   => sig_valid_in_ser,
-               port_data_in_ser    => sig_data_in_ser,
-               port_valid_out_ser  => sig_valid_out_ser,
-               port_data_out_ser   => sig_data_out_ser,
-               port_ready_ser      => sig_ready_ser,
-               port_valid_in_des   => sig_valid_in_des,
-               port_data_out_des   => sig_data_out_des,
-               port_valid_out_des  => sig_valid_out_des,
-               port_data_in_des    => sig_data_in_des,
+  -- Insert values for generic parameters !!
+  uut: pin generic map ( gen_clk_mult       => 62.5,
+                         gen_clk_div        => 1,
+                         gen_out_div        => 7.5,
+                         gen_clkin_period   =>  83.333)
+              port map ( port_clk           => port_clk,
+                         port_reset         => port_reset,
+                         port_data_out_ser  => port_data_out_ser,
+                         port_data_in_des   => port_data_in_des,
+                         port_rx            => port_rx,
+                         port_tx            => port_tx,
+                         port_valid_in_des  => port_valid_in_des,
+                         port_data_out_des  => port_data_out_des,
+                         port_valid_out_des => port_valid_out_des,
+                         port_valid_out_ser => port_valid_out_ser,
+                         port_dataout_enc   => port_dataout_enc,
+                         port_dataout_dec   => port_dataout_dec,
+                         port_ko            => port_ko,
+                         port_code_err      => port_code_err,
+                         port_disp_err      => port_disp_err );
+                         
+                         
+                         process begin
+                         wait for 100 ns;
+                         
+                         port_reset<='0';
+                         
+                         end process;
+                         
+                         
+                               process begin
+               port_clk<=not port_clk;
                
-               port_rx             => sig_rx,
-               port_tx             => sig_tx 
+               wait for 4 ns;
                
-               
-               );
+               end process;
 
-  proc_clock : process
-  begin
-    sig_clk <= '0';  wait for 4 ns;
-    sig_clk <= '1';  wait for 4 ns;
-  end process;
+--  stimulus: process
+--  begin
 
-  proc_stimulus : process
-  begin
-    sig_reset <= '1';
-    wait for 200 ns;
-    sig_reset <= '0';
-    wait;
-  end process;
+--    -- Put initialisation code here
+
+--    port_reset <= '1';
+--    wait for 5 ns;
+--    port_reset <= '0';
+--    wait for 5 ns;
+
+--    -- Put test bench stimulus code here
+
+--    stop_the_clock <= true;
+--    wait;
+--  end process;
+
+--  clocking: process
+--  begin
+--    while not stop_the_clock loop
+--      sig_fastclk <= '0', '1' after clock_period / 2;
+--      wait for clock_period;
+--    end loop;
+--    wait;
+--  end process;
 
 end;
+  

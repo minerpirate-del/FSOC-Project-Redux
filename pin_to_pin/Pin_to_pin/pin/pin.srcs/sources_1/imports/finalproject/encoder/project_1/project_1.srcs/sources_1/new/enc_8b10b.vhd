@@ -109,6 +109,9 @@ begin
                 (eo  xor  compls6)&(io  xor  compls6)&              
                 (fo  xor  compls4)&(go  xor  compls4)&
                 (ho  xor  compls4)&(jo  xor  compls4);
+                
+                
+                
             end if;
         end if;
         
