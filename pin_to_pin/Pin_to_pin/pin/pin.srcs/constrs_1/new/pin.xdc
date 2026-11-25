@@ -10,9 +10,11 @@ set_property -dict { PACKAGE_PIN J17 IOSTANDARD LVCMOS33 } [get_ports port_rx]  
 set_property -dict { PACKAGE_PIN J18 IOSTANDARD LVCMOS33 } [get_ports port_tx]   ;# FPGA -> PC
 
 ## serial link, Pmod JA: jumper JA1 to JA2 for the loopback test
-set_property -dict { PACKAGE_PIN G17 IOSTANDARD LVCMOS33 } [get_ports port_data_out_ser]  ;# JA1
-set_property -dict { PACKAGE_PIN G19 IOSTANDARD LVCMOS33 } [get_ports port_data_in_des]   ;# JA2
-
+#set_property -dict { PACKAGE_PIN G17 IOSTANDARD LVCMOS33 } [get_ports port_data_out_ser]  ;# JA1
+#set_property -dict { PACKAGE_PIN G19 IOSTANDARD LVCMOS33 } [get_ports port_data_in_des]   ;# JA2
+## serial link, DIP pins 47 -> 48: bridge them with a jumper for the loopback test
+set_property -dict { PACKAGE_PIN U8 IOSTANDARD LVCMOS33 SLEW FAST DRIVE 12 } [get_ports port_data_out_ser]  ;# DIP 47
+set_property -dict { PACKAGE_PIN V8 IOSTANDARD LVCMOS33 } [get_ports port_data_in_des]                       ;# DIP 48
 ## no clock relationship on these
 set_false_path -from [get_ports {port_rx port_reset port_data_in_des}]
 set_false_path -to   [get_ports {port_tx port_data_out_ser}]

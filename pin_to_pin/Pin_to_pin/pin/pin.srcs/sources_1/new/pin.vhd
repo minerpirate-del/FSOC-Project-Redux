@@ -8,12 +8,12 @@ ENTITY pin IS
 	GENERIC (
 		gen_clk_mult : real := 62.5;
 		gen_clk_div : POSITIVE := 1;
-		gen_out_div : real := 50.0;
+		gen_out_div : real := 7.5;
 		gen_clkin_period : real := 83.333;
 
 		gen_clk_mult_rx : real := 62.5;
 		gen_clk_div_rx : POSITIVE := 1;
-		gen_out_div_rx : real := 25.0;
+		gen_out_div_rx : real := 3.75;
 		gen_clkin_period_rx : real := 83.333
 	);
 	PORT (
@@ -60,6 +60,21 @@ END pin;
 
 ARCHITECTURE arch OF pin IS
 --dump of stuff im not using
+
+CONSTANT const_period_ns : real :=
+    (gen_clkin_period * real(gen_clk_div) * gen_out_div) / gen_clk_mult;  -- one align_clk period, ns
+    
+    FUNCTION f_we_target (period_ns : real) RETURN integer IS
+    VARIABLE v_cycles : integer;
+BEGIN
+    v_cycles := integer(125.0 / period_ns);      -- cycles needed for ~125 ns of we
+    IF v_cycles < 2 THEN v_cycles := 2; END IF;  -- the counter structure gives at least 2 cycles
+    IF v_cycles > 9 THEN v_cycles := 9; END IF;  -- must drop before the next character (10 cycles)
+    RETURN v_cycles - 2;                         -- the structure adds 2 overhead cycles
+END FUNCTION;
+
+CONSTANT const_we_target : integer := f_we_target(const_period_ns);
+
     signal sig_valid_out_ser : std_logic; -- low when ser is idle, high when pushing the bit
     signal sig_dataout_enc : std_logic_vector(9 DOWNTO 0); -- 10 bit output from the 8b encoder
     signal sig_ko : std_logic; -- k flag indicator for decoder
@@ -689,8 +704,8 @@ if sig_idlestate_rxrising = '1' then
 	IF sig_to_we = '1' THEN
 		IF sig_to_wecounter = "11111" THEN
 			sig_to_wecounter <= (OTHERS => '0');
-		ELSIF sig_to_wecounter = integer((150.0 * gen_clk_mult) / (gen_clkin_period * real(gen_clk_div) * gen_out_div)) THEN
-			sig_to_wecounter <= (OTHERS => '1');
+		ELSIF sig_to_wecounter = const_we_target THEN
+			ELSIF sig_to_wecounter = integer((150.0 * gen_clk_mult) / (gen_clkin_period * real(gen_clk_div) * gen_out_div)) THEN
 			sig_to_we <= '0';
 		ELSE
 			sig_to_wecounter <= sig_to_wecounter + 1;
