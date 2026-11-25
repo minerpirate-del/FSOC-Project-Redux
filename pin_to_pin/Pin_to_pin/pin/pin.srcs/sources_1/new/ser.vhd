@@ -30,7 +30,9 @@ ARCHITECTURE logic OF ser IS
 	TYPE state_fsm IS (idleS, shiftS);
 	SIGNAL state : state_fsm;
 BEGIN
-	enable <= idle AND NOT(valid_in); --if the data are valid and the system is idle, then receive the new data
+	enable <= '1' WHEN valid_in = '0' AND
+                   (idle = '1' OR (shift = '1' AND counter = to_unsigned(9,4)))
+          ELSE '0'; 
 
 	--fsm states
 	PROCESS (clk)
@@ -46,12 +48,12 @@ BEGIN
 						ELSE
 							state <= idleS;
 						END IF;
-					WHEN OTHERS => 
-						IF counter = to_unsigned(9,4) THEN --if the data have been shifted 7 times, move back to receive new data
-							state <= idleS;
-						ELSE
-							state <= shiftS;
-						END IF;
+					WHEN OTHERS =>
+    IF counter = to_unsigned(9,4) AND valid_in = '1' THEN
+        state <= idleS;      -- nothing queued
+    ELSE
+        state <= shiftS;     -- mid-character, or a new one was just loaded
+    END IF;
 				END CASE;
 			END IF;
 		END IF;
@@ -60,13 +62,15 @@ BEGIN
 
 	PROCESS (clk)
 		BEGIN
-			IF rising_edge(clk) THEN
-				IF reset = '0' OR shift = '0' THEN
-					counter <= (OTHERS => '0');
-				ELSE
-					counter <= counter + 1;
-				END IF;
-			END IF;
+		if rising_edge(clk) then
+			IF reset = '0' OR shift = '0' THEN
+    counter <= (OTHERS => '0');
+ELSIF counter = to_unsigned(9,4) THEN
+    counter <= (OTHERS => '0');
+ELSE
+    counter <= counter + 1;
+END IF;
+end if;
 		END PROCESS;
 
 		--shift reg

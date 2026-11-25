@@ -10,59 +10,51 @@
       </db_ref>
    </db_ref_list>
    <zoom_setting>
-      <ZoomStartTime time="4,268.000 ns"></ZoomStartTime>
-      <ZoomEndTime time="4,367.001 ns"></ZoomEndTime>
-      <Cursor1Time time="4,328.000 ns"></Cursor1Time>
+      <ZoomStartTime time="9,924.600 ns"></ZoomStartTime>
+      <ZoomEndTime time="10,332.001 ns"></ZoomEndTime>
+      <Cursor1Time time="9,626.400 ns"></Cursor1Time>
    </zoom_setting>
    <column_width_setting>
       <NameColumnWidth column_width="122"></NameColumnWidth>
       <ValueColumnWidth column_width="117"></ValueColumnWidth>
    </column_width_setting>
-   <WVObjectSize size="10" />
+   <WVObjectSize size="8" />
    <wave_markers>
       <marker time="4300753" label="" />
    </wave_markers>
-   <wvobject fp_name="/pin_tb/uut/sig_fastclk" type="logic">
-      <obj_property name="ElementShortName">sig_fastclk</obj_property>
-      <obj_property name="ObjectShortName">sig_fastclk</obj_property>
+   <wvobject fp_name="/pin_tb/uut/sig_valid_in_descounter" type="array">
+      <obj_property name="ElementShortName">sig_valid_in_descounter[4:0]</obj_property>
+      <obj_property name="ObjectShortName">sig_valid_in_descounter[4:0]</obj_property>
+      <obj_property name="Radix">UNSIGNEDDECRADIX</obj_property>
    </wvobject>
-   <wvobject fp_name="/pin_tb/uut/fsm_ser" type="other">
-      <obj_property name="ElementShortName">fsm_ser</obj_property>
-      <obj_property name="ObjectShortName">fsm_ser</obj_property>
+   <wvobject fp_name="/pin_tb/uut/sig_valid_in_des" type="logic">
+      <obj_property name="ElementShortName">sig_valid_in_des</obj_property>
+      <obj_property name="ObjectShortName">sig_valid_in_des</obj_property>
    </wvobject>
-   <wvobject fp_name="/pin_tb/uut/port_data_out_ser" type="logic">
-      <obj_property name="ElementShortName">port_data_out_ser</obj_property>
-      <obj_property name="ObjectShortName">port_data_out_ser</obj_property>
+   <wvobject fp_name="/pin_tb/uut/sig_comma_ind" type="logic">
+      <obj_property name="ElementShortName">sig_comma_ind</obj_property>
+      <obj_property name="ObjectShortName">sig_comma_ind</obj_property>
    </wvobject>
-   <wvobject fp_name="/pin_tb/uut/sig_data_in_ser" type="array">
-      <obj_property name="ElementShortName">sig_data_in_ser[9:0]</obj_property>
-      <obj_property name="ObjectShortName">sig_data_in_ser[9:0]</obj_property>
+   <wvobject fp_name="/pin_tb/uut/port_data_in_des_simulation" type="logic">
+      <obj_property name="ElementShortName">port_data_in_des_simulation</obj_property>
+      <obj_property name="ObjectShortName">port_data_in_des_simulation</obj_property>
+   </wvobject>
+   <wvobject fp_name="/pin_tb/uut/sig_current_des" type="array">
+      <obj_property name="ElementShortName">sig_current_des[9:0]</obj_property>
+      <obj_property name="ObjectShortName">sig_current_des[9:0]</obj_property>
       <obj_property name="Radix">BINARYRADIX</obj_property>
    </wvobject>
-   <wvobject fp_name="/pin_tb/uut/sig_from_trig" type="logic">
-      <obj_property name="ElementShortName">sig_from_trig</obj_property>
-      <obj_property name="ObjectShortName">sig_from_trig</obj_property>
+   <wvobject fp_name="/pin_tb/uut/sig_valid_out_des" type="logic">
+      <obj_property name="ElementShortName">sig_valid_out_des</obj_property>
+      <obj_property name="ObjectShortName">sig_valid_out_des</obj_property>
    </wvobject>
-   <wvobject fp_name="/pin_tb/uut/sig_from_data" type="array">
-      <obj_property name="ElementShortName">sig_from_data[7:0]</obj_property>
-      <obj_property name="ObjectShortName">sig_from_data[7:0]</obj_property>
+   <wvobject fp_name="/pin_tb/uut/inst_des/shift_reg" type="array">
+      <obj_property name="ElementShortName">shift_reg[9:0]</obj_property>
+      <obj_property name="ObjectShortName">shift_reg[9:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/pin_tb/uut/sig_dec_dataout" type="array">
+      <obj_property name="ElementShortName">sig_dec_dataout[7:0]</obj_property>
+      <obj_property name="ObjectShortName">sig_dec_dataout[7:0]</obj_property>
       <obj_property name="Radix">ASCIIRADIX</obj_property>
-   </wvobject>
-   <wvobject fp_name="/pin_tb/uut/sig_enc_datain" type="array">
-      <obj_property name="ElementShortName">sig_enc_datain[7:0]</obj_property>
-      <obj_property name="ObjectShortName">sig_enc_datain[7:0]</obj_property>
-      <obj_property name="Radix">ASCIIRADIX</obj_property>
-   </wvobject>
-   <wvobject fp_name="/pin_tb/uut/sig_idlestate_tx" type="logic">
-      <obj_property name="ElementShortName">sig_idlestate_tx</obj_property>
-      <obj_property name="ObjectShortName">sig_idlestate_tx</obj_property>
-   </wvobject>
-   <wvobject fp_name="/pin_tb/uut/sig_from_trigfalling" type="logic">
-      <obj_property name="ElementShortName">sig_from_trigfalling</obj_property>
-      <obj_property name="ObjectShortName">sig_from_trigfalling</obj_property>
-   </wvobject>
-   <wvobject fp_name="/pin_tb/uut/sig_from_addr" type="array">
-      <obj_property name="ElementShortName">sig_from_addr[15:0]</obj_property>
-      <obj_property name="ObjectShortName">sig_from_addr[15:0]</obj_property>
    </wvobject>
 </wave_config>

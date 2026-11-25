@@ -15,22 +15,30 @@ architecture bench of pin_tb is
     generic ( gen_clk_mult     : real     := 8.0;
               gen_clk_div      : positive := 1;
               gen_out_div      : real     := 1.0;
-              gen_clkin_period : real     := 8.0 );
+              gen_clkin_period : real     := 8.0 ;
+              
+              gen_clk_mult_rx     : real     := 62.5;
+gen_clk_div_rx      : positive := 1;
+gen_out_div_rx      : real     := 3.75;
+gen_clkin_period_rx : real     := 83.333
+              
+              );
+              
+              
     port ( port_clk   : in std_logic;
            port_reset : in std_logic;
            port_data_out_ser  : out std_logic;
            port_data_in_des : in std_logic;
            port_rx : in  std_logic;
-           port_tx : out std_logic;
-          port_valid_in_des  : in  std_logic;
-           port_data_out_des  : out std_logic_vector(7 downto 0);
-           port_valid_out_des : out std_logic;
-           port_valid_out_ser : out std_logic;
-           port_dataout_enc : out std_logic_vector(9 downto 0);
-           port_dataout_dec : out std_logic_vector(7 downto 0);
-           port_ko          : out std_logic;
-           port_code_err    : out std_logic;
-           port_disp_err    : out std_logic
+           port_tx : out std_logic
+          
+           
+--           port_valid_out_ser : out std_logic;
+--           port_dataout_enc : out std_logic_vector(9 downto 0);
+--           port_dataout_dec : out std_logic_vector(7 downto 0);
+--           port_ko          : out std_logic;
+--           port_code_err    : out std_logic;
+--           port_disp_err    : out std_logic
            );
   end component;
 
@@ -40,7 +48,6 @@ architecture bench of pin_tb is
   signal port_data_in_des: std_logic;
   signal port_rx: std_logic;
   signal port_tx: std_logic;
-  signal port_valid_in_des: std_logic;
   signal port_data_out_des: std_logic_vector(7 downto 0);
   signal port_valid_out_des: std_logic;
   signal port_valid_out_ser: std_logic;
@@ -59,22 +66,24 @@ begin
   uut: pin generic map ( gen_clk_mult       => 62.5,
                          gen_clk_div        => 1,
                          gen_out_div        => 7.5,
-                         gen_clkin_period   =>  83.333)
+                         gen_clkin_period   =>  83.333,
+                         gen_clk_mult_rx     => 62.5,
+gen_clk_div_rx      => 1,
+gen_out_div_rx      => 3.75,
+gen_clkin_period_rx => 83.333
+                         
+                         )
               port map ( port_clk           => port_clk,
                          port_reset         => port_reset,
                          port_data_out_ser  => port_data_out_ser,
                          port_data_in_des   => port_data_in_des,
                          port_rx            => port_rx,
-                         port_tx            => port_tx,
-                         port_valid_in_des  => port_valid_in_des,
-                         port_data_out_des  => port_data_out_des,
-                         port_valid_out_des => port_valid_out_des,
-                         port_valid_out_ser => port_valid_out_ser,
-                         port_dataout_enc   => port_dataout_enc,
-                         port_dataout_dec   => port_dataout_dec,
-                         port_ko            => port_ko,
-                         port_code_err      => port_code_err,
-                         port_disp_err      => port_disp_err );
+                         port_tx            => port_tx
+                         
+                         
+                       
+                        
+                          );
                          
                          
                          process begin

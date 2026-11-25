@@ -32,6 +32,7 @@ entity gui_mailbox is
          port_from_gui_trig : out std_logic;
          port_from_gui_len  : out std_logic_vector(gen_addr_bits downto 0);
          port_from_gui_addr : in  std_logic_vector(gen_addr_bits-1 downto 0);
+         port_from_gui_data_ind: out std_logic_vector(0 downto 0):="1";
          port_from_gui_data : out std_logic_vector(7 downto 0);
 
          -- message to the GUI
@@ -44,6 +45,8 @@ entity gui_mailbox is
 end gui_mailbox;
 
 architecture arch of gui_mailbox is
+
+signal sig_from_gui_data_ind: std_logic_vector(0 downto 0):="1";
 
   constant const_eot      : std_logic_vector(7 downto 0) := x"04";
   constant const_bit_clks : integer := 13;
@@ -88,7 +91,19 @@ architecture arch of gui_mailbox is
   signal sig_tx_raddr : std_logic_vector(gen_addr_bits-1 downto 0) := (others => '0');
   signal sig_tx_rdata : std_logic_vector(7 downto 0) := (others => '0');
 
+
+signal sig_prev_addr : std_logic_vector(gen_addr_bits-1 downto 0) := (others => '1');
+signal sig_ind       : std_logic := '1';
+
+-- after begin
+
+
+
+
+
 begin
+
+port_from_gui_data_ind(0) <= sig_ind;
 
   port_from_gui_trig <= sig_from_trig;
   port_from_gui_len  <= std_logic_vector(sig_from_len);
@@ -185,6 +200,10 @@ begin
         sig_rx_ram(to_integer(unsigned(sig_rx_waddr))) <= sig_rx_wdata;
       end if;
       port_from_gui_data <= sig_rx_ram(to_integer(unsigned(port_from_gui_addr)));
+     if port_from_gui_addr /= sig_prev_addr then
+  sig_ind <= not sig_ind;
+end if;
+sig_prev_addr <= port_from_gui_addr;
     end if;
   end process;
 
