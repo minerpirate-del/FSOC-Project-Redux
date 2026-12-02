@@ -10,15 +10,15 @@
       </db_ref>
    </db_ref_list>
    <zoom_setting>
-      <ZoomStartTime time="9,924.600 ns"></ZoomStartTime>
-      <ZoomEndTime time="10,332.001 ns"></ZoomEndTime>
-      <Cursor1Time time="9,626.400 ns"></Cursor1Time>
+      <ZoomStartTime time="2,861.495 ns"></ZoomStartTime>
+      <ZoomEndTime time="5,427.702 ns"></ZoomEndTime>
+      <Cursor1Time time="4,300.753 ns"></Cursor1Time>
    </zoom_setting>
    <column_width_setting>
       <NameColumnWidth column_width="122"></NameColumnWidth>
       <ValueColumnWidth column_width="117"></ValueColumnWidth>
    </column_width_setting>
-   <WVObjectSize size="8" />
+   <WVObjectSize size="9" />
    <wave_markers>
       <marker time="4300753" label="" />
    </wave_markers>
@@ -56,5 +56,9 @@
       <obj_property name="ElementShortName">sig_dec_dataout[7:0]</obj_property>
       <obj_property name="ObjectShortName">sig_dec_dataout[7:0]</obj_property>
       <obj_property name="Radix">ASCIIRADIX</obj_property>
+   </wvobject>
+   <wvobject fp_name="/pin_tb/uut/sig_align_clk" type="logic">
+      <obj_property name="ElementShortName">sig_align_clk</obj_property>
+      <obj_property name="ObjectShortName">sig_align_clk</obj_property>
    </wvobject>
 </wave_config>

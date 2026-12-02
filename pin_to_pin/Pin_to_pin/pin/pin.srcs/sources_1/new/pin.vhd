@@ -6,14 +6,14 @@ LIBRARY UNISIM;
 USE UNISIM.VComponents.ALL;
 ENTITY pin IS
 	GENERIC (
-		gen_clk_mult : real := 62.5;
+		gen_clk_mult : real := 50.0;
 		gen_clk_div : POSITIVE := 1;
-		gen_out_div : real := 7.5;
+		gen_out_div : real := 80.0;
 		gen_clkin_period : real := 83.333;
 
-		gen_clk_mult_rx : real := 62.5;
+		gen_clk_mult_rx : real := 50.0;
 		gen_clk_div_rx : POSITIVE := 1;
-		gen_out_div_rx : real := 3.75;
+		gen_out_div_rx : real := 80.0;
 		gen_clkin_period_rx : real := 83.333
 	);
 	PORT (
@@ -30,6 +30,8 @@ ENTITY pin IS
 
 		port_rx : IN std_logic; -- rx from gui
 		port_tx : OUT std_logic; -- tx from gui
+		port_dbg_later   : OUT std_logic;   -- DIP 7: flips on every "step later" request
+        port_dbg_earlier : OUT std_logic;   -- DIP 40: flips on every "step earlier" request
 		
 		
 
@@ -59,7 +61,29 @@ port_led_locked_rx : OUT std_logic    -- rx clk MMCM locked
 END pin;
 
 ARCHITECTURE arch OF pin IS
+
+
+SIGNAL sig_invert_rx : std_logic := '1';   -- '1' = invert rx data
+
+	SIGNAL sig_rx_edge, sig_rx_data : std_logic := '0';
 --dump of stuff im not using
+
+SIGNAL sig_tx_sent_data : std_logic := '0';  -- '1' = s0 just encoded a byte from the mailbox
+
+	-- rx phase tracking loop
+	CONSTANT const_vote_limit     : integer := 4;      -- net early/late votes before asking to move (100 MHz build: 8)
+	CONSTANT const_steps_per_vote : integer := 8;      -- MMCM fine steps (~30 ps each) per move   (100 MHz build: 1)
+	CONSTANT const_ps_flip        : std_logic := '0';  -- set '1' if it locks onto garbage (direction backwards)
+	SIGNAL sig_rx_data_prev : std_logic := '0';
+	SIGNAL sig_vote         : integer RANGE -64 TO 64 := 0;
+	SIGNAL sig_req_later_tog, sig_req_earlier_tog : std_logic := '0';      -- rx side, flips once per request
+	SIGNAL sig_later_s1, sig_later_s2, sig_later_s3       : std_logic := '0';  -- synced to psclk
+	SIGNAL sig_earlier_s1, sig_earlier_s2, sig_earlier_s3 : std_logic := '0';
+	SIGNAL sig_ps_pending : integer RANGE -255 TO 255 := 0;  -- steps left to do (+ later, - earlier)
+	SIGNAL sig_ps_en, sig_ps_incdec, sig_ps_busy : std_logic := '0';
+	SIGNAL sig_ps_done : std_logic;
+	SIGNAL sig_psclk_raw, sig_psclk : std_logic;            -- fixed 100 MHz for the phase stepper
+	SIGNAL sig_locked_rx_s1, sig_locked_rx_s2 : std_logic := '0';
 
 CONSTANT const_period_ns : real :=
     (gen_clkin_period * real(gen_clk_div) * gen_out_div) / gen_clk_mult;  -- one align_clk period, ns
@@ -195,8 +219,11 @@ CONSTANT const_we_target : integer := f_we_target(const_period_ns);
 	
 	
 SIGNAL sig_tx_seen : std_logic := '0';
+
 SIGNAL sig_rx_seen : std_logic := '0';
 BEGIN 
+port_dbg_later   <= sig_req_later_tog;
+port_dbg_earlier <= sig_req_earlier_tog;
 --port_led_locked    <= sig_locked;
 --port_led_locked_rx <= sig_locked_rx;
 port_led_locked    <= sig_tx_seen;   -- LD1: tx FSM left idle at least once
@@ -210,6 +237,8 @@ port_led_locked_rx <= sig_rx_seen;   -- LD2: rx FSM left idle at least once
 		CLKIN1_PERIOD => gen_clkin_period, 
 		CLKFBOUT_MULT_F => gen_clk_mult, 
 		DIVCLK_DIVIDE => gen_clk_div, 
+				CLKOUT1_DIVIDE => 6,          -- 600 MHz VCO / 6 = 100 MHz psclk (redo if the VCO changes)
+		
 		CLKOUT0_DIVIDE_F => gen_out_div)
 		PORT MAP(
 			CLKIN1 => port_clk, 
@@ -218,17 +247,21 @@ port_led_locked_rx <= sig_rx_seen;   -- LD2: rx FSM left idle at least once
 			CLKOUT0 => sig_mmcm_out, 
 			LOCKED => sig_locked, 
 			PWRDWN => '0', 
+			CLKOUT1 => sig_psclk_raw,
 			RST => port_reset
 		);
 			inst_bufg_fb : BUFG
 			PORT MAP(I => sig_clkfb, O => sig_clkfb_bufg);
 	inst_bufg_out : BUFG
 	PORT MAP(I => sig_mmcm_out, O => sig_fastclk);
-	inst_mmcm_rx : MMCME2_BASE
+		inst_bufg_psclk : BUFG
+	PORT MAP(I => sig_psclk_raw, O => sig_psclk);
+	inst_mmcm_rx : MMCME2_ADV
 		GENERIC MAP(
 		CLKIN1_PERIOD => gen_clkin_period_rx, 
 		CLKFBOUT_MULT_F => gen_clk_mult_rx, 
 		DIVCLK_DIVIDE => gen_clk_div_rx, 
+				CLKOUT0_USE_FINE_PS => TRUE,
 		CLKOUT0_DIVIDE_F => gen_out_div_rx)
 		PORT MAP(
 			CLKIN1 => port_clk, 
@@ -237,6 +270,17 @@ port_led_locked_rx <= sig_rx_seen;   -- LD2: rx FSM left idle at least once
 			CLKOUT0 => sig_mmcm_out_rx, 
 			LOCKED => sig_locked_rx, 
 			PWRDWN => '0', 
+						CLKIN2 => '0',
+			CLKINSEL => '1',
+			DADDR => (OTHERS => '0'),
+			DI => (OTHERS => '0'),
+			DWE => '0',
+			DEN => '0',
+			DCLK => '0',
+			PSCLK => sig_psclk,
+			PSEN => sig_ps_en,
+			PSINCDEC => sig_ps_incdec,
+			PSDONE => sig_ps_done,
 			RST => port_reset
 		);
 
@@ -257,7 +301,7 @@ iddr_inst : IDDR
 		Q2 => sig_alignclock_late_meta, -- sampled on the falling edge (half a cycle later)
 		C => sig_fastclk_rx, 
 		CE => '1', 
-		D => port_data_in_des_simulation, 
+		D => port_data_in_des, -- raw pin, no invert, 
 		R => '0', 
 		S => '0'
 	);
@@ -384,23 +428,39 @@ ELSIF rising_edge(sig_fastclk) THEN
 	CASE fsm_ser IS
 
 		WHEN s0 => --feed encoder
- 
+ IF sig_idlestate_tx = '1' THEN
+    sig_enc_datain <= const_comma_k28_5;
+    sig_enc_k <= '1';
+    sig_from_addr <= (OTHERS => '0');
+    sig_tx_sent_data <= '0';
+ELSE
+    sig_enc_datain <= sig_from_data;
+    IF sig_from_data = x"FD" THEN
+        sig_enc_k <= '1';   -- AUTH goes out as K29.7
+    ELSE
+        sig_enc_k <= '0';
+    END IF;
+    sig_tx_sent_data <= '1';
+END IF;
+
 			sig_valid_in_ser <= '0';
 
-			IF sig_idlestate_tx = '1' THEN --if idlestate yes
+--			IF sig_idlestate_tx = '1' THEN --if idlestate yes
 
-				sig_enc_datain <= const_comma_k28_5;--feed encoder comma
-				--sig_enc_dataout_sister <= sig_enc_dataout;
+--				sig_enc_datain <= const_comma_k28_5;--feed encoder comma
+--				--sig_enc_dataout_sister <= sig_enc_dataout;
 
-				sig_enc_k <= '1';--k flag special
-				sig_from_addr <= (OTHERS => '0'); --set address to 0
+--				sig_enc_k <= '1';--k flag special
+--				sig_from_addr <= (OTHERS => '0'); --set address to 0
 
-			ELSE
-				sig_enc_datain <= sig_from_data; --feed encoder whatever gui is showing
-				sig_enc_k <= '0';-- non special character
-				--sig_enc_dataout_sister <= sig_enc_dataout;
-
-			END IF;
+--			ELSE
+--    sig_enc_datain <= sig_from_data; --feed encoder whatever gui is showing
+--    IF sig_from_data = x"FD" THEN
+--        sig_enc_k <= '1';   -- AUTH goes out as K29.7
+--    ELSE
+--        sig_enc_k <= '0';   -- normal character
+--    END IF;
+--END IF;
 			fsm_ser <= s1;
 			sig_enc_ena <= '1'; --encoder start encoding!
  
@@ -424,17 +484,22 @@ ELSIF rising_edge(sig_fastclk) THEN
 
 		WHEN s1 => --take encoder and serialize and increment ram if needed
 			fsm_ser <= s2;
-			IF sig_idlestate_tx = '0' THEN
-				--if (sig_from_gui_data_indsister/=sig_from_gui_data_ind)THEN
+--			IF sig_idlestate_tx = '0' THEN
+--				--if (sig_from_gui_data_indsister/=sig_from_gui_data_ind)THEN
  
-				sig_from_addr <= std_logic_vector(unsigned(sig_from_addr) + 1);
-				--sig_from_gui_data_indsister<= not sig_from_gui_data_indsister;
+--				sig_from_addr <= std_logic_vector(unsigned(sig_from_addr) + 1);
+--				--sig_from_gui_data_indsister<= not sig_from_gui_data_indsister;
  
  
-				--END IF;
-			ELSE
+--				--END IF;
+--			ELSE
  
-			END IF;
+--			END IF;
+		
+    IF sig_tx_sent_data = '1' THEN
+        sig_from_addr <= std_logic_vector(unsigned(sig_from_addr) + 1);
+    END IF;
+    sig_enc_ena <= '0';
  
  
  
@@ -567,15 +632,18 @@ END IF;
 
 END PROCESS;
 
-PROCESS (sig_aligncounter)BEGIN
-IF sig_aligncounter = 3 OR sig_aligncounter = 0 THEN --possibly need to do >1
-	sig_align_clk <= '1';
-ELSE
+--PROCESS (sig_aligncounter)BEGIN
+--IF sig_aligncounter = 3 OR sig_aligncounter = 0 THEN --possibly need to do >1
+--	sig_align_clk <= '1';
+--ELSE
 
-	sig_align_clk <= '0';
+--	sig_align_clk <= '0';
 
-END IF;
-END PROCESS;
+--END IF;
+--END PROCESS;
+sig_align_clk <= sig_fastclk_rx;   -- the MMCM output is the aligned clock now
+
+
 ---------------------------------
 -- below is the deserializer logic
 ----------------------------------
@@ -585,7 +653,11 @@ END PROCESS;
 --end if;
 --end process;
 --port_data_in_des_simulation <= sig_data_out_ser;
-port_data_in_des_simulation <= port_data_in_des;
+
+
+port_data_in_des_simulation <= sig_rx_data xor sig_invert_rx;
+
+
 PROCESS (sig_align_clk) BEGIN
 IF port_reset = '1' THEN
 	--sig_reset_n_des<='1';
@@ -704,7 +776,8 @@ if sig_idlestate_rxrising = '1' then
 	IF sig_to_we = '1' THEN
 		IF sig_to_wecounter = "11111" THEN
 			sig_to_wecounter <= (OTHERS => '0');
-		ELSIF sig_to_wecounter = const_we_target THEN
+		--ELSIF sig_to_wecounter = const_we_target THEN
+		
 			ELSIF sig_to_wecounter = integer((150.0 * gen_clk_mult) / (gen_clkin_period * real(gen_clk_div) * gen_out_div)) THEN
 			sig_to_we <= '0';
 		ELSE
@@ -773,6 +846,77 @@ END IF;
 END PROCESS;
 
 --below is the demons
+
+
+-- early/late detector + vote counter (rx clock domain)
+-- per clock: previous mid-bit sample, then the edge sample, then this mid-bit sample
+proc_phase_detect : PROCESS (sig_fastclk_rx) BEGIN
+	IF rising_edge(sig_fastclk_rx) THEN
+		sig_rx_data_prev <= sig_rx_data;
+		IF sig_rx_data_prev /= sig_rx_data THEN            -- the data changed, so the edge sample sat on a transition
+			IF sig_rx_edge = sig_rx_data_prev THEN         -- it still saw the old bit: clock is EARLY
+				IF sig_vote >= const_vote_limit - 1 THEN
+					sig_vote <= 0;
+					sig_req_later_tog <= NOT sig_req_later_tog;
+				ELSE
+					sig_vote <= sig_vote + 1;
+				END IF;
+			ELSE                                           -- it already saw the new bit: clock is LATE
+				IF sig_vote <= 1 - const_vote_limit THEN
+					sig_vote <= 0;
+					sig_req_earlier_tog <= NOT sig_req_earlier_tog;
+				ELSE
+					sig_vote <= sig_vote - 1;
+				END IF;
+			END IF;
+		END IF;
+	END IF;
+END PROCESS;
+
+-- catch the requests on psclk and walk the MMCM phase (one step = 1/56 VCO period)
+proc_phase_step : PROCESS (sig_psclk)
+	VARIABLE v_pend : integer RANGE -255 TO 255;
+BEGIN
+	IF rising_edge(sig_psclk) THEN
+		sig_locked_rx_s1 <= sig_locked_rx;       sig_locked_rx_s2 <= sig_locked_rx_s1;
+		sig_later_s1   <= sig_req_later_tog;     sig_later_s2   <= sig_later_s1;   sig_later_s3   <= sig_later_s2;
+		sig_earlier_s1 <= sig_req_earlier_tog;   sig_earlier_s2 <= sig_earlier_s1; sig_earlier_s3 <= sig_earlier_s2;
+		sig_ps_en <= '0';
+		IF port_reset = '1' OR sig_locked_rx_s2 = '0' THEN
+			sig_ps_pending <= 0;
+			sig_ps_busy    <= '0';
+		ELSE
+			v_pend := sig_ps_pending;
+			IF (sig_later_s2 XOR sig_later_s3) = '1' AND v_pend < 64 THEN
+				v_pend := v_pend + const_steps_per_vote;
+			END IF;
+			IF (sig_earlier_s2 XOR sig_earlier_s3) = '1' AND v_pend > -64 THEN
+				v_pend := v_pend - const_steps_per_vote;
+			END IF;
+			IF sig_ps_busy = '1' THEN
+				IF sig_ps_done = '1' THEN sig_ps_busy <= '0'; END IF;
+			ELSIF v_pend > 0 THEN
+				sig_ps_incdec <= NOT const_ps_flip;   -- move later
+				sig_ps_en <= '1'; sig_ps_busy <= '1';
+				v_pend := v_pend - 1;
+			ELSIF v_pend < 0 THEN
+				sig_ps_incdec <= const_ps_flip;       -- move earlier
+				sig_ps_en <= '1'; sig_ps_busy <= '1';
+				v_pend := v_pend + 1;
+			END IF;
+			sig_ps_pending <= v_pend;
+		END IF;
+	END IF;
+END PROCESS;
+
+
+-- 1x rx clock: rising-edge sample sits on the bit boundary, falling-edge sample is mid-bit
+proc_rx_sample : PROCESS (sig_fastclk_rx) BEGIN
+	IF rising_edge(sig_fastclk_rx) THEN
+		sig_rx_edge <= sig_alignclock_early_meta;   -- IDDR Q1, rising edge  (used in step 2)
+		sig_rx_data <= sig_alignclock_late_meta;    -- IDDR Q2, falling edge (the data)
+	END IF;
+END PROCESS;
 
 PROCESS (sig_fastclk)
 BEGIN
