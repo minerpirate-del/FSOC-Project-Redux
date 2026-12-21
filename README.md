@@ -4,7 +4,7 @@ A two-board, full-duplex free-space optical communication link built on Digilent
 
 Started 2026-10-10 (repo created 2026-11-14). The link works: it is calibrated at **7.5 Mbit/s** and passes **27 kB messages with 0 code errors, 5 runs out of 5**.
 
-Built for an FPGA class. My lab partner, Ian Jobson, and I worked on the RSA encryption together. Everything else was mine: the optical hardware, the VHDL design, the integration, and all of the debugging and testing on the boards.
+Built for an FPGA class. My lab partner, Ian Jobson, and I worked on the RSA encryption together. I did the rest: the optical hardware, the core VHDL design, the integration, and all of the debugging and testing on the boards. The MATLAB GUI and some supporting code were AI generated, as laid out in the disclosure below.
 
 > I am fully disclosing any and all use of AI on this project. The details, and the open-source code I built on, are in [AI_USE.md](AI_USE.md) and [THIRD_PARTY.md](THIRD_PARTY.md). This is a learning project: the RSA is textbook RSA with demo keys and is **not secure**.
 
@@ -31,7 +31,7 @@ PC (MATLAB chat GUI) <-UART 76 923 baud-> gui_mailbox (buffers, RSA, delivery ha
 
 **Encryption.** In CT mode each 30-byte block is encrypted with the other board's public key (256-bit RSA, e = 65537), sent as 64 hex characters, and decrypted with the receiver's private key. The RSA core is a shift-and-add modular multiplier with a 64-bit adder, running at 150 MHz. A decryption takes about 10 ms per block. PT mode skips the encryption.
 
-**Hardware.** Dead-bug construction was required above about 2 to 5 Mbit/s, with one laser transmitter and one photodiode receiver per board. The transmitter is a 2SC3357 transistor with a speed-up capacitor, so the light follows the data in a simple fashion: a 1 turns the laser on and a 0 turns it off. The receiver is a biased photodiode into a common-base current-to-voltage stage and a switching stage that produces the 0/3.3 V logic level for the FPGA, with a trimmer to balance the high and low bit widths. The receiver inverts (light pulls its output low) and the FPGA flips it back. The component list is in [docs/hardware.md](docs/hardware.md).
+**Hardware.** Dead-bug construction was required above about 2 to 5 Mbit/s, with one laser transmitter and one photodiode receiver per board. The transmitter is a 2SC3357 transistor with a speed-up capacitor, so the light follows the data in a simple fashion. The receiver is a biased photodiode into a common-base current-to-voltage stage and a switching stage that produces the 0/3.3 V logic level for the FPGA, with a trimmer to balance the high and low bit widths. The receiver inverts (light pulls its output low) and the FPGA flips it back. The component list is in [docs/hardware.md](docs/hardware.md).
 
 **Higher bit rates.** I never tested above 7.5 Mbit/s. Hand tuning the trimmers proved to be troublesome and exhausting. I would like to test higher once the trimmers are digital and there are auto-calibration features, along with a built-in PRBS bit-error tester and an eye-width scan using the phase stepper.
 

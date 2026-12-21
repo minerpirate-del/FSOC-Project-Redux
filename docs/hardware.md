@@ -11,7 +11,7 @@ Board 1 sends green and receives blue. Board 2 sends blue and receives green. Th
 | Q1, Q2, Q3 | 2SC3357 (NPN RF transistor) |
 | D1, blue board | ams OSRAM PLT5 450GB laser diode |
 | D1, green board | ams OSRAM PLT5 520EB_Q laser diode (520 nm) |
-| Photodiode | Hamamatsu S597x series, TO-18 package |
+| Photodiode | Hamamatsu S5973 |
 | Trimmers | Blue 3-lead trimmer potentiometers (one in the laser's current path, one in R4) |
 | Supplies | 9 V for the laser and photodiode bias, 3.3 V (V+) for the receiver, both tied to the FPGA's ground |
 | FPGA pins | TX on pin 47, RX on pin 48, through 330 Ω (`rpin`) |

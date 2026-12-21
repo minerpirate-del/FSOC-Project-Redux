@@ -11,14 +11,14 @@ This project uses open-source code written by other people. It is credited here,
 ## Serializer and deserializer
 
 - Files: `ser.vhd` and `des.vhd`.
-- These were adapted from open-source code and then modified for this link (10-bit words, the soft reset, the integration with the clock recovery).
-- **Original source and license: to be added** (the file headers do not name it).
+- Source: [astefanidis/Serdes](https://github.com/astefanidis/Serdes) by Tolis Stefanidis, adapted and modified for this link (10-bit words, the soft reset, the integration with the clock recovery).
+- License: the repository does not include a license file, so no license is stated here. It is credited as the starting point and is not redistributed in its original form.
 
 ## RSA encryption
 
 - Files: `rsa_core.vhd` and `rsa_keys.vhd`.
-- Developed by my lab partner, Ian Jobson, and me, using AI and open-source RSA code from GitHub, and then integrated into this design by me.
-- **Original open-source repositories and licenses: to be added.** The files carry a short "Educational RSA" header but no repository link.
+- Developed by my lab partner, Ian Jobson, and me, using AI help and the open-source Montgomery-multiplication RSA project [jwagen/rsa-encrypt](https://github.com/jwagen/rsa-encrypt) by Johannes Wågen, and then integrated into this design by me.
+- License: the repository does not include a license file, so no license is stated here. It is credited as a source.
 - The keys in `rsa_keys.vhd` are demo keys. The RSA here is textbook RSA and is not secure.
 
 ## Course material
