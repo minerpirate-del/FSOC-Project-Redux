@@ -39,7 +39,7 @@ The project told as the sequence of problems that had to be solved, from a parts
 ## Phase 3: first laser, first photodiode
 
 - I wired the first green laser from the wrong datasheet. I gave Claude the datasheet for the 518FB_P, thinking it would be identical to the 520 nm part I had actually bought. It is not: the pinout is different, and wired that way I reverse biased the laser.
-- It would not light, and I did not give up on it. I proved my supply was good with an LED stand-in, mapped the pins with low-voltage diode tests on the Analog Discovery, and found that current only passed with pin 3 grounded and pin 2 hot, which did not match what I had been told.
+- It would not light. Clearly I did not give up on it, as the rest of this phase shows. I proved my supply was good with an LED stand-in, mapped the pins with low-voltage diode tests on the Analog Discovery, and found that current only passed with pin 3 grounded and pin 2 hot, which did not match the datasheet.
 - I checked the invoice against the datasheet and found the part was a 520EB_Q, with its anode on pin 1. The first green laser was damaged. A second one, wired correctly, drew about 57 mA with a 5.1 V drop, which matches the datasheet.
 - The photodiode was its own fight. Signals were tiny and inconsistent until I found that the breadboard's ground rail only ran half its length, which had been starving half of the circuit.
 - With both the laser and the photodiode in housings, the photodiode signal rose to 1.3 to 1.4 V.
@@ -60,7 +60,7 @@ The project told as the sequence of problems that had to be solved, from a parts
 
 ## Phase 7: the FPGA joins the link
 
-- Before the optical link could carry data I had to write the digital side. I wrote roughly 700 to 800 lines of VHDL by hand to get it going, which took about a week and was some of the hardest work in the project. The result is the top-level `pin.vhd` you can read in this repo's original commits: the clocking, the transmit and receive state machines around the 8b/10b encoder and decoder, the serializer and deserializer hookup, and the receive sampling and alignment logic. The serializer and deserializer started from open-source code ([THIRD_PARTY.md](../THIRD_PARTY.md)). I had Claude write the early chat mailbox.
+- Before the optical link could carry data I had to write the digital side. I designed the initial digital design mostly on my own over the course of more than a week, and it was some of the hardest work in the project. The result is the top-level `pin.vhd` you can read in this repo's original commits: the clocking, the transmit and receive state machines around the 8b/10b encoder and decoder, the serializer and deserializer hookup, and the receive sampling and alignment logic. The serializer and deserializer started from open-source code ([THIRD_PARTY.md](../THIRD_PARTY.md)). I had Claude write the early chat mailbox.
 - I wired the Cmod A7 into the link (transmit on pin 47, receive on pin 48) and watched the 8b/10b comma pattern leave the board.
 - I spotted crosstalk from the transmit pin into the receive pin, since they sat next to each other on the header, and moved them apart.
 - Then I started chasing absolute junk data on the receive pin, from one end of the link to the other, and troubleshot it extensively. Claude suggested ambient light as the cause, but I was confident it was not: the photodiode sits behind a lens, and I had calibrated its sensitivity, so ambient light could not be moving the signal that far. Shading the photodiode made no difference.
@@ -80,15 +80,15 @@ The project told as the sequence of problems that had to be solved, from a parts
 - I designed a delivery protocol for the link: echo the message back, compare it, then confirm with an AUTH byte. The mailbox code that implements it is AI-written.
 - I brought up the blue laser and lost the first one by connecting it before its series resistor was in. I am not certain that is what killed it, since I could also have reverse biased it, but the missing resistor is the most likely cause. I brought up the second one with a slow ramp of the supply.
 - I found the blue laser's lasing cliff between 270 and 330 Ω. I also found that the green laser's all-or-nothing aiming came from its tight beam, so I used the lens in the photodiode housing as the light-level knob.
-- Then I lost one of my Cmod A7 boards. I was messing around with the receiver and things were going great, when I noticed the board was really hot and not working properly. I turned off the laser and put my safety glasses on, and saw the board was showing a red light. I unplugged it and plugged it back in, and it was completely dead: it got hot within 10 seconds of power. I most likely touched the 9 V rail to the wrong place by accident.
-- I got a replacement board and from then on powered the receiver's 3.3 V rail from the Analog Discovery instead of the Cmod.
+- Then I fried one of my Cmod A7 boards. I was messing around with the receiver and things were going great, when I noticed the board was really hot and not working properly. I turned off the laser and put my safety glasses on, and saw the board was showing a red light. I unplugged it and plugged it back in, and it was completely dead: it got hot within 10 seconds of power. I most likely touched the 9 V rail to the wrong place by accident.
+- I borrowed my buddy's board and from then on powered the receiver's 3.3 V rail from the Analog Discovery instead of the Cmod.
 - I also isolated why probing the Q3 base made the receiver's output stick near 1.7 V (the transistors oscillate when a probe loads that node), and caught back-powering through an unpowered FPGA pin.
 
 ## Phase 10: calibrating both links
 
 - I measured the laser driver's turn-off with the scope: about 144 ns, which is longer than one bit. Base overdrive was my first suspect and it was not that. The real cause was stored charge in Q1, and a **47 pF speed-up capacitor** across the base resistor brought the turn-off down to 20 to 40 ns.
 - At one point during calibration the K28.5 comma was fully visible on the scope for the first time, with very sharp peaks, which was a huge win. The photos are in the [gallery](gallery.md).
-- I tuned the receiver threshold trimmer (R4) until the high and low pulse widths matched, using a WaveForms script that measures them. That script was generated by a separate Gemini chat. It is very simple code.
+- I tuned the receiver threshold trimmer (R4) until the high and low pulse widths matched, using a WaveForms script that measures them. The script came from a separate Gemini chat. Its purpose was to report the widths in ns of everything above about 2 V and everything below about 0.7 V, so I could balance the two.
 - The blue link balanced at 86.3 / 87.5 ns. The green link, after changing the laser resistor from 68 Ω to 51 Ω and decoupling both rails, balanced at 102 / 100 ns.
 - Full duplex then passed the software test in both directions.
 

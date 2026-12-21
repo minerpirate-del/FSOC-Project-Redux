@@ -8,7 +8,7 @@ I am fully disclosing all use of AI on this project. I used Claude (Anthropic) i
 - **The git repository and its organization.** Claude set up the repo, the logging script and this clean-up. I had not used GitHub this way before and wanted it done properly.
 - **The reference documents** (`docs/pin-vhd-reference.md` and `docs/mailbox-rsa-reference.md`) are AI generated from my code. They are not my own descriptions of each signal or port, and the VHDL wins wherever they disagree.
 - **First drafts of the README, engineering log and gallery captions** were written by Claude from my notes, my chat history and my corrections, then reworked by me.
-- **A WaveForms pulse-width measurement script** came from a separate Gemini chat. It is a very small script.
+- **A WaveForms pulse-width script** came from a separate Gemini chat. Its purpose was to report, in nanoseconds, the widths of everything above about 2 V and everything below about 0.7 V, which is what I used to balance the receiver.
 - **Later VHDL edits.** During debugging, Claude wrote or edited parts of `pin.vhd` and `gui_mailbox.vhd` from my specifications, for example the link-loss watchdog, the clock-domain hand-off and the diagnostic reports. I tested each change on the boards.
 - **RSA.** My lab partner, Ian Jobson, and I worked on the RSA together, using AI help and open-source GitHub code ([THIRD_PARTY.md](THIRD_PARTY.md)) to add encryption to the design that already worked. Most of the RSA code is AI-assisted or open source.
 
@@ -20,9 +20,9 @@ I am fully disclosing all use of AI on this project. I used Claude (Anthropic) i
 ## What I did myself
 
 - **All of the hardware.** Component selection, soldering both dead-bug boards, tuning the trimmers, aiming the lasers, and every scope measurement.
-- **The core digital design.** I wrote roughly 700 to 800 lines of VHDL by hand over about a week to get the link running, which is the top-level `pin.vhd` in the repo's original commits. The serializer and deserializer started from open-source code, and the 8b/10b encoder and decoder are open source as well.
+- **The core digital design.** I designed the initial digital design mostly on my own, over the course of more than a week. It is the top-level `pin.vhd` in the repo's original commits. The serializer and deserializer started from open-source code, and the 8b/10b encoder and decoder are open source as well.
 - **The auto-aligning clock recovery rewrite**, replacing my logic-derived receive clock with an MMCM that steps its own phase.
 - **The 3-round retry backoff** the professor required, built piece by piece in the mailbox.
-- **The diagnosis.** Finding the slow node in the receiver, the unconnected resistor, the laser driver's turn-off delay, and the stress test that exposed the protocol bugs. Deciding what to test next and testing every change on real hardware.
+- **Overarching troubleshooting**, such as finding the slow node in the receiver, the unconnected resistor, the laser driver's turn-off delay, and the stress test that exposed the protocol bugs. Deciding what to test next and testing every change on real hardware.
 
 The full account is in [docs/engineering-log.md](docs/engineering-log.md).
