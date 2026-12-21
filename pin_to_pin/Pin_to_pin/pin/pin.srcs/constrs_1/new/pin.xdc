@@ -36,4 +36,9 @@ set_clock_groups -asynchronous \
     -group [get_clocks {sig_mmcm_out sig_psclk_raw}] \
     -group [get_clocks sig_mmcm_out_rx]
 
+
+
+set_clock_groups -asynchronous -group [get_clocks -of_objects [get_pins -hierarchical -filter {NAME =~ *inst_mmcm_rsa/CLKOUT0}]]
+
+
 # LED1

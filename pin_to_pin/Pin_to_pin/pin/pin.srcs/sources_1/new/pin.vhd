@@ -68,6 +68,33 @@ SIGNAL sig_invert_rx : std_logic := '1';   -- '1' = invert rx data
 	SIGNAL sig_rx_edge, sig_rx_data : std_logic := '0';
 --dump of stuff im not using
 
+
+	-- receiver watchdog: auto-reset if not locked for ~4-6 s
+	SIGNAL sig_lock_bad   : std_logic := '0';                      -- set at each stats snapshot (rx clock)
+	SIGNAL sig_wd_s1, sig_wd_s2, sig_wd_s3 : std_logic := '0';     -- sig_stats_tog synced to port_clk
+	SIGNAL sig_wd_bad_cnt : integer RANGE 0 TO 3 := 0;             -- bad windows in a row
+	SIGNAL sig_wd_idle    : integer RANGE 0 TO 60_000_000 := 0;    -- port_clk cycles since the last window (5 s max)
+	SIGNAL sig_wd_hold    : integer RANGE 0 TO 12_000 := 0;        -- reset pulse length left (12,000 = 1 ms)
+	SIGNAL sig_rst        : std_logic := '0';                      -- sig_rst OR watchdog
+
+SIGNAL sig_err_run : integer RANGE 0 TO 3 := 0;   -- consecutive bad characters
+SIGNAL sig_resync  : std_logic := '0';            -- 1-clock pulse: re-hunt for a comma
+
+
+	-- link statistics (1-second windows, rx clock domain)
+	CONSTANT const_rx_hz : integer :=
+		integer(1.0e9 * gen_clk_mult_rx / (gen_clkin_period_rx * real(gen_clk_div_rx) * gen_out_div_rx)); -- rx clock in Hz (7.5 MHz now)
+	SIGNAL sig_st_gate : integer RANGE 0 TO 2 * const_rx_hz := 0;
+	SIGNAL sig_st_chars, sig_st_commas, sig_st_code,
+	       sig_st_disp,  sig_st_msgs,   sig_st_steps : unsigned(23 DOWNTO 0) := (OTHERS => '0');
+	SIGNAL sig_stats     : std_logic_vector(143 DOWNTO 0) := (OTHERS => '0');
+	SIGNAL sig_stats_tog : std_logic := '0';
+	SIGNAL sig_comma_prev, sig_later_prev, sig_earlier_prev : std_logic := '0';
+
+    signal sig_comma_count: unsigned (26 downto 0):= (others=>'0');
+    signal sig_comma_countcounter: unsigned (21 downto 0 ):= (others=>'0');
+    signal sig_comma_display: std_logic_vector(26 downto 0):=(others=>'0');
+
 SIGNAL sig_tx_sent_data : std_logic := '0';  -- '1' = s0 just encoded a byte from the mailbox
 
 	-- rx phase tracking loop
@@ -229,7 +256,7 @@ port_dbg_earlier <= sig_req_earlier_tog;
 port_led_locked    <= sig_tx_seen;   -- LD1: tx FSM left idle at least once
 port_led_locked_rx <= sig_rx_seen;   -- LD2: rx FSM left idle at least once
 
-	sig_reset_n <= NOT port_reset;
+	sig_reset_n <= NOT sig_rst;
 
 	---------------------------------------------------------------- clock
 	inst_mmcm : MMCME2_BASE
@@ -248,7 +275,7 @@ port_led_locked_rx <= sig_rx_seen;   -- LD2: rx FSM left idle at least once
 			LOCKED => sig_locked, 
 			PWRDWN => '0', 
 			CLKOUT1 => sig_psclk_raw,
-			RST => port_reset
+			RST => sig_rst
 		);
 			inst_bufg_fb : BUFG
 			PORT MAP(I => sig_clkfb, O => sig_clkfb_bufg);
@@ -281,7 +308,7 @@ port_led_locked_rx <= sig_rx_seen;   -- LD2: rx FSM left idle at least once
 			PSEN => sig_ps_en,
 			PSINCDEC => sig_ps_incdec,
 			PSDONE => sig_ps_done,
-			RST => port_reset
+			RST => sig_rst
 		);
 
 			inst_bufg_fb_Rx : BUFG
@@ -310,7 +337,7 @@ iddr_inst : IDDR
 		inst_enc : ENTITY work.enc_8b10b
 			PORT MAP(
 				clk => sig_fastclk, 
-				reset => port_reset, 
+				reset => sig_rst, 
 				ena => sig_enc_ena, 
 				KI => sig_enc_k, 
 				datain => sig_enc_datain, 
@@ -321,7 +348,7 @@ iddr_inst : IDDR
 
 				inst_dec : ENTITY work.dec_8b10b
 					PORT MAP(
-						clk => sig_align_clk, reset => port_reset, 
+						clk => sig_align_clk, reset => sig_rst, 
 						ena => sig_dec_ena, 
 						datain => sig_dec_datain, 
 						ko => sig_ko, 
@@ -369,7 +396,9 @@ iddr_inst : IDDR
 												port_to_gui_data => sig_to_data, 
 												port_to_gui_we => sig_to_we, 
 												port_to_gui_busy => sig_to_busy, 
-												port_from_gui_data_ind => sig_from_gui_data_ind
+														port_from_gui_data_ind => sig_from_gui_data_ind,   -- add the comma here
+		port_stats             => sig_stats,
+		port_stats_tog         => sig_stats_tog
 											);
 											
 											
@@ -384,16 +413,16 @@ iddr_inst : IDDR
 												
 												
 												
-proc_dbg_tx : PROCESS (sig_fastclk, port_reset) BEGIN
-  IF port_reset = '1' THEN
+proc_dbg_tx : PROCESS (sig_fastclk, sig_rst) BEGIN
+  IF sig_rst = '1' THEN
     sig_tx_seen <= '0';
   ELSIF rising_edge(sig_fastclk) THEN
     IF sig_idlestate_tx = '0' THEN sig_tx_seen <= '1'; END IF;
   END IF;
 END PROCESS;
 
-proc_dbg_rx : PROCESS (sig_fastclk_rx, port_reset) BEGIN
-  IF port_reset = '1' THEN
+proc_dbg_rx : PROCESS (sig_fastclk_rx, sig_rst) BEGIN
+  IF sig_rst = '1' THEN
     sig_rx_seen <= '0';
   ELSIF rising_edge(sig_fastclk_rx) THEN
     IF sig_idlestate_rx = '0' THEN sig_rx_seen <= '1'; END IF;
@@ -402,7 +431,7 @@ END PROCESS;
 
 -- same again for rx on sig_align_clk, with sig_rx_state / idleStateRx / sig_rx_seen
 												PROCESS (sig_fastclk) BEGIN
-												IF port_reset = '1' THEN
+												IF sig_rst = '1' THEN
 													NULL;
 												ELSIF rising_edge(sig_fastclk) THEN
 													IF sig_from_trigfalling = '1' THEN
@@ -421,7 +450,7 @@ END PROCESS;
 
 -- serializer
 PROCESS (sig_fastclk) BEGIN
-IF port_reset = '1' THEN
+IF sig_rst = '1' THEN
 	NULL;
 ELSIF rising_edge(sig_fastclk) THEN
 
@@ -659,16 +688,17 @@ port_data_in_des_simulation <= sig_rx_data xor sig_invert_rx;
 
 
 PROCESS (sig_align_clk) BEGIN
-IF port_reset = '1' THEN
+IF sig_rst = '1' THEN
 	--sig_reset_n_des<='1';
 ELSIF rising_edge(sig_align_clk) THEN
-if sig_idlestate_rxrising = '1' then
-sig_valid_in_des <= '0';
-sig_startingvalues<='0';
-sig_to_trig<='1';
-sig_valid_in_descounter<=(others=>'1');
-sig_reset_n_des<='0';
-
+if sig_resync = '1' then                 -- re-align only when actually misaligned
+	sig_valid_in_des        <= '0';
+	sig_startingvalues      <= '0';
+	sig_valid_in_descounter <= (others => '1');
+	sig_reset_n_des         <= '0';
+end if;
+if sig_idlestate_rxrising = '1' then      -- end of a message: just hand it to the mailbox
+	sig_to_trig <= '1';
 end if;
 
 if sig_reset_n_des = '0' then
@@ -752,7 +782,7 @@ END PROCESS;
 
 PROCESS (sig_align_clk) BEGIN
 
-IF port_reset = '1' THEN
+IF sig_rst = '1' THEN
 	NULL;
 ELSIF falling_edge(sig_align_clk) THEN
 
@@ -804,20 +834,19 @@ if sig_idlestate_rxrising = '1' then
 				--sig_to_we <= '0';
  
 			END IF;
-		WHEN s1 => 
+				WHEN s1 =>
 			sig_to_data <= sig_dec_dataout;
-			
-			if sig_idlestate_rx = '0' then
-			sig_to_addr <= std_logic_vector(unsigned(sig_to_addr) + 1);
- end if;
+			IF sig_idlestate_rx = '0' THEN
+				sig_to_addr <= std_logic_vector(unsigned(sig_to_addr) + 1);
+			END IF;
+			sig_dec_ena <= '0';
 			fsm_des <= s2;
+		WHEN s2 =>
+			-- one clock after data/address: both are stable whenever the mailbox samples we
 			IF sig_idlestate_rx = '0' THEN
 				sig_to_we <= '1';
- 
 			END IF;
- 
-			sig_dec_ena <= '0';
-		WHEN s2 => fsm_des <= s3;
+			fsm_des <= s3;
 		WHEN s3 => fsm_des <= s4;
 		WHEN s4 => fsm_des <= s5;
 		WHEN s5 => fsm_des <= s6;
@@ -837,7 +866,7 @@ END IF;
 END PROCESS;
 
 PROCESS (sig_align_clk)BEGIN
-IF port_reset = '1' THEN
+IF sig_rst = '1' THEN
 
 ELSIF falling_edge(sig_align_clk) THEN
 
@@ -846,6 +875,35 @@ END IF;
 END PROCESS;
 
 --below is the demons
+
+
+process (sig_align_clk) begin
+if sig_rst = '0' then
+elsif falling_edge(sig_align_clk) then
+if sig_comma_ind ='1' then
+
+sig_comma_count<=sig_comma_count+1;
+
+end if;
+
+
+if sig_comma_countcounter = (1200000 - 1) then
+
+sig_comma_display <= std_logic_vector(sig_comma_count);
+sig_comma_countcounter<=(others=>'0');
+sig_comma_count<=(others=>'0');
+else 
+
+sig_comma_countcounter<=sig_comma_countcounter+1;
+
+
+end if;
+
+
+
+
+end if;
+end process;
 
 
 -- early/late detector + vote counter (rx clock domain)
@@ -882,7 +940,7 @@ BEGIN
 		sig_later_s1   <= sig_req_later_tog;     sig_later_s2   <= sig_later_s1;   sig_later_s3   <= sig_later_s2;
 		sig_earlier_s1 <= sig_req_earlier_tog;   sig_earlier_s2 <= sig_earlier_s1; sig_earlier_s3 <= sig_earlier_s2;
 		sig_ps_en <= '0';
-		IF port_reset = '1' OR sig_locked_rx_s2 = '0' THEN
+		IF sig_rst = '1' OR sig_locked_rx_s2 = '0' THEN
 			sig_ps_pending <= 0;
 			sig_ps_busy    <= '0';
 		ELSE
@@ -921,7 +979,7 @@ END PROCESS;
 PROCESS (sig_fastclk)
 BEGIN
 	IF rising_edge(sig_fastclk) THEN
-		IF port_reset = '1' THEN
+		IF sig_rst = '1' THEN
 			sig_from_trigfalling1 <= '0';
 			sig_from_trigfalling2 <= '0';
 			sig_from_trigfalling <= '0';
@@ -937,7 +995,7 @@ END PROCESS;
 PROCESS (sig_align_clk)
 BEGIN
 	IF rising_edge(sig_align_clk) THEN
-		IF port_reset = '1' THEN
+		IF sig_rst = '1' THEN
 			sig_idlestate_rxrising1 <= '0';
 			sig_idlestate_rxrising2 <= '0';
 			sig_idlestate_rxrising <= '0';
@@ -949,4 +1007,114 @@ BEGIN
 		END IF;
 	END IF;
 END PROCESS;
+
+
+-- link statistics: count for 1 s, then snapshot all six and flip sig_stats_tog
+proc_stats : PROCESS (sig_align_clk) BEGIN
+	IF rising_edge(sig_align_clk) THEN
+		sig_comma_prev   <= sig_comma_ind;
+		sig_later_prev   <= sig_req_later_tog;
+		sig_earlier_prev <= sig_req_earlier_tog;
+
+		IF sig_st_gate = 2* const_rx_hz - 1 THEN
+			sig_st_gate   <= 0;
+			sig_stats     <= std_logic_vector(sig_st_chars) & std_logic_vector(sig_st_commas) &
+			                 std_logic_vector(sig_st_code)  & std_logic_vector(sig_st_disp)   &
+			                 std_logic_vector(sig_st_msgs)  & std_logic_vector(sig_st_steps);
+			sig_stats_tog <= NOT sig_stats_tog;
+						-- lock verdict for this window: nothing decoded, or more than 1 in 4 characters bad
+			IF sig_st_chars = 0 OR sig_st_code > shift_right(sig_st_chars, 2) THEN
+				sig_lock_bad <= '1';
+			ELSE
+				sig_lock_bad <= '0';
+			END IF;
+			sig_st_chars  <= (OTHERS => '0');
+			sig_st_commas <= (OTHERS => '0');
+			sig_st_code   <= (OTHERS => '0');
+			sig_st_disp   <= (OTHERS => '0');
+			sig_st_msgs   <= (OTHERS => '0');
+			sig_st_steps  <= (OTHERS => '0');
+		ELSE
+			sig_st_gate <= sig_st_gate + 1;
+
+			-- one decoded character per s2 (decoder outputs settled one clock earlier)
+			IF fsm_des = s2 THEN
+				sig_st_chars <= sig_st_chars + 1;
+				IF sig_code_err = '1' THEN sig_st_code <= sig_st_code + 1; END IF;
+				IF sig_disp_err = '1' THEN sig_st_disp <= sig_st_disp + 1; END IF;
+			END IF;
+
+			-- rising edge of comma_ind (so a stuck '1' is not counted every clock)
+			IF sig_comma_ind = '1' AND sig_comma_prev = '0' THEN
+				sig_st_commas <= sig_st_commas + 1;
+			END IF;
+
+			-- end of a received message (real or junk)
+			IF sig_idlestate_rxrising = '1' THEN
+				sig_st_msgs <= sig_st_msgs + 1;
+			END IF;
+
+			-- phase loop asked to move (either direction)
+			IF (sig_req_later_tog XOR sig_later_prev) = '1' OR
+			   (sig_req_earlier_tog XOR sig_earlier_prev) = '1' THEN
+				sig_st_steps <= sig_st_steps + 1;
+			END IF;
+		END IF;
+	END IF;
+END PROCESS;
+proc_resync : PROCESS (sig_align_clk) BEGIN
+	IF rising_edge(sig_align_clk) THEN
+		sig_resync <= '0';
+		IF fsm_des = s2 THEN
+			IF sig_code_err = '1' THEN
+				IF sig_err_run = 3 THEN          -- 4 bad characters in a row: misaligned
+					sig_err_run <= 0;
+					sig_resync  <= '1';
+				ELSE
+					sig_err_run <= sig_err_run + 1;
+				END IF;
+			ELSE
+				sig_err_run <= 0;
+			END IF;
+		END IF;
+	END IF;
+END PROCESS;
+
+-- watchdog on the raw 12 MHz clock (keeps running while the MMCMs are in reset)
+proc_watchdog : PROCESS (port_clk) BEGIN
+	IF rising_edge(port_clk) THEN
+		sig_wd_s1 <= sig_stats_tog;
+		sig_wd_s2 <= sig_wd_s1;
+		sig_wd_s3 <= sig_wd_s2;
+
+		IF sig_wd_hold /= 0 THEN
+			-- holding everything in reset
+			sig_wd_hold    <= sig_wd_hold - 1;
+			sig_wd_idle    <= 0;
+			sig_wd_bad_cnt <= 0;
+		ELSIF sig_wd_s2 /= sig_wd_s3 THEN
+			-- a stats window just finished; sig_lock_bad has been stable since it was set
+			sig_wd_idle <= 0;
+			IF sig_lock_bad = '1' THEN
+				IF sig_wd_bad_cnt = 1 THEN          -- second bad window in a row: reset
+					sig_wd_bad_cnt <= 0;
+					sig_wd_hold    <= 12_000;
+				ELSE
+					sig_wd_bad_cnt <= sig_wd_bad_cnt + 1;
+				END IF;
+			ELSE
+				sig_wd_bad_cnt <= 0;
+			END IF;
+		ELSIF sig_wd_idle = 60_000_000 - 1 THEN
+			-- no window finished for 5 s: the rx clock is not running, reset
+			sig_wd_idle <= 0;
+			sig_wd_hold <= 12_000;
+		ELSE
+			sig_wd_idle <= sig_wd_idle + 1;
+		END IF;
+	END IF;
+END PROCESS;
+
+sig_rst <= '1' WHEN port_reset = '1' OR sig_wd_hold /= 0 ELSE '0';
+
 end arch;
