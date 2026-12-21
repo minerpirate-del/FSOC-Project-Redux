@@ -4,16 +4,16 @@
 -- Wire format to/from the PC (handled in here): UTF-8 text bytes, then 0x04.
 --
 -- [RSA] Encryption sits between the PC UART and the link; pin and the handshake are unchanged.
---   PC -> board : text goes into a plaintext buffer.  proc_enc cuts it into 30-byte blocks,
---                 block = 00 | n | 30 bytes (n = bytes used, rest zero), encrypts each with the
---                 OTHER site's public key (256-bit, e = 65537) and writes 64 hex chars per block
+--   PC -> board : text goes into a plaintext buffer.  proc_enc cuts it into blocks of RSA_WIDTH/8 - 2 bytes
+--                 (62 for 512-bit keys): block = 00 | n | bytes (n = bytes used, rest zero), encrypts each with the
+--                 OTHER site's public key (RSA_WIDTH bits, e = 65537), writes RSA_WIDTH/4 hex chars per block
 --                 into rx_ram.  Only then does the link FSM see "the PC typed a message".
 --                 Hex keeps 0xFD (AUTH) and 0x04 (EOT) out of the link.
 --   board -> PC : after AUTH (handshake exactly as before) proc_send decrypts the held hex
 --                 block by block with OUR private key and streams the plaintext to the PC.
 --                 A block that does not decrypt to a valid 00|n|... block prints "[bad block]"
 --                 (that means the two boards' rsa_keys site switches do not pair up).
---   Max message = (2**gen_addr_bits / 64) * 30 bytes = 30720 for 16 address bits (the hex
+--   Max message = (2**gen_addr_bits / 128) * 62 bytes = 31744 for 16 address bits, 512-bit keys (the hex
 --   ciphertext then just fills rx_ram); longer input is cut off, like before.
 --   [RSA CLOCK] The two RSA cores run on their own fast clock from an MMCM inside this file:
 --   12 MHz x 50 / gen_rsa_div  (3.0 -> 200 MHz, 4.0 -> 150 MHz, 5.0 -> 120 MHz).
@@ -156,9 +156,9 @@ signal sig_from_gui_data_ind: std_logic_vector(0 downto 0):="1";
   constant const_my_n   : rsa_word := f_pick(gen_site_green, RSA_GREEN_N, RSA_BLUE_N);
   constant const_my_d   : rsa_word := f_pick(gen_site_green, RSA_GREEN_D, RSA_BLUE_D);
   constant const_peer_n : rsa_word := f_pick(gen_site_green, RSA_BLUE_N,  RSA_GREEN_N);
-  constant const_blk_plain : integer := 30;     -- plaintext bytes per block
-  constant const_blk_hex   : integer := 64;     -- hex chars per encrypted block
-  constant const_plain_max : integer := (2**gen_addr_bits / const_blk_hex) * const_blk_plain; -- 30720 @ 16 bits
+  constant const_blk_plain : integer := RSA_WIDTH / 8 - 2;   -- plaintext bytes per block (62 @ 512)
+  constant const_blk_hex   : integer := RSA_WIDTH / 4;       -- hex chars per encrypted block (128 @ 512)
+  constant const_plain_max : integer := (2**gen_addr_bits / const_blk_hex) * const_blk_plain; -- 31744 @ 16 bits, 512-bit keys
   constant const_pbits     : integer := gen_addr_bits - 1;              -- plaintext buffer = half of rx_ram
   constant const_word_bits : integer := 64;     -- RSA adder width: 64 is comfortable at 200 MHz
   constant const_bad_text  : std_logic_vector(87 downto 0) := x"5B62616420626C6F636B5D"; -- "[bad block]"
@@ -340,7 +340,7 @@ signal sig_ind       : std_logic := '1';
   signal sig_enc_pos   : unsigned(gen_addr_bits downto 0) := (others => '0');  -- next plaintext byte
   signal sig_enc_out   : unsigned(gen_addr_bits downto 0) := (others => '0');  -- next hex char in rx_ram
   signal sig_enc_n     : unsigned(gen_addr_bits downto 0) := (others => '0');  -- bytes in this block
-  signal sig_enc_k     : integer range 0 to 63 := 0;
+  signal sig_enc_k     : integer range 0 to RSA_WIDTH/4 - 1 := 0;
   signal sig_enc_m     : rsa_word := (others => '0');
   signal sig_enc_c     : rsa_word := (others => '0');
   signal sig_enc_fin   : std_logic;
@@ -348,7 +348,7 @@ signal sig_ind       : std_logic := '1';
 
   -- [RSA] decryptor (inside the PC sender)
   signal sig_dec_base  : unsigned(gen_addr_bits downto 0) := (others => '0');
-  signal sig_dec_k     : integer range 0 to 63 := 0;
+  signal sig_dec_k     : integer range 0 to RSA_WIDTH/4 - 1 := 0;
   signal sig_dec_c     : rsa_word := (others => '0');
   signal sig_dec_stop  : std_logic := '0';
   signal sig_dec_fin   : std_logic;
@@ -366,7 +366,7 @@ signal sig_ind       : std_logic := '1';
   signal sig_dec_req_s1, sig_dec_req_s2, sig_dec_req_s3 : std_logic := '0';
   signal sig_enc_start, sig_dec_start : std_logic := '0';        -- fast side, one fast clock
   signal sig_enc_done, sig_dec_done   : std_logic;
-  signal sig_out_text  : std_logic_vector(239 downto 0) := (others => '0');
+  signal sig_out_text  : std_logic_vector(RSA_WIDTH-17 downto 0) := (others => '0');   -- one block's text
   signal sig_out_n     : unsigned(7 downto 0) := (others => '0');
 
   signal sig_plain_pend : std_logic := '0';   -- [RSA] a typed message waits to be encrypted
@@ -628,7 +628,7 @@ port_from_gui_data_ind(0) <= sig_ind;
   sig_dec_fin <= '1' when sig_dec_ack_s2 = sig_dec_req else '0';
 
   ---------------------------------------------------------------- [RSA] encryptor
-  -- plaintext (sig_pin_ram) -> 00|n|30 bytes -> m^e mod peer_n -> 64 hex chars into rx_ram
+  -- plaintext (sig_pin_ram) -> 00|n|text bytes -> m^e mod peer_n -> RSA_WIDTH/4 hex chars into rx_ram
   proc_enc : process (port_clk)
   begin
     if rising_edge(port_clk) then
@@ -1049,7 +1049,7 @@ port_from_gui_data_ind(0) <= sig_ind;
                 sig_dec_stop <= '0';
                 if sig_ct_mode = '0' and sig_show_len /= 0 then
                   sig_state    <= s_addr;         -- [MODE] PT: show the held bytes as they are
-                elsif sig_show_len = 0 or sig_show_len(5 downto 0) /= 0 then
+                elsif sig_show_len = 0 or sig_show_len mod const_blk_hex /= 0 then
                   sig_dec_stop <= '1';        -- not a whole number of blocks
                   sig_state    <= s_bad;
                 else
@@ -1184,7 +1184,7 @@ port_from_gui_data_ind(0) <= sig_ind;
                   sig_send_len  <= sig_last_ct_len;
                   sig_dec_base  <= (others => '0');
                   sig_dec_stop  <= '0';
-                  if sig_last_ct_len = 0 or sig_last_ct_len(5 downto 0) /= 0 then
+                  if sig_last_ct_len = 0 or sig_last_ct_len mod const_blk_hex /= 0 then
                     sig_dec_stop <= '1';
                     sig_state    <= s_bad;
                   else
@@ -1199,7 +1199,7 @@ port_from_gui_data_ind(0) <= sig_ind;
               end if;
             end if;
 
-          -- [RSA] read 64 hex chars of one block from tx_ram (1 clock RAM latency)
+          -- [RSA] read one block's hex chars from tx_ram (1 clock RAM latency)
           when s_dec_blk =>
             sig_dec_c <= (others => '0');
             sig_dec_k <= 0;
@@ -1238,10 +1238,11 @@ port_from_gui_data_ind(0) <= sig_ind;
 
           when s_dec_rsa =>
             if sig_dec_fin = '1' then
-              if sig_dec_res(255 downto 248) = 0 and sig_dec_res(247 downto 240) /= 0 and
-                 sig_dec_res(247 downto 240) <= const_blk_plain then
-                sig_out_text <= std_logic_vector(sig_dec_res(239 downto 0));
-                sig_out_n    <= sig_dec_res(247 downto 240);
+              if sig_dec_res(RSA_WIDTH-1 downto RSA_WIDTH-8) = 0 and
+                 sig_dec_res(RSA_WIDTH-9 downto RSA_WIDTH-16) /= 0 and
+                 sig_dec_res(RSA_WIDTH-9 downto RSA_WIDTH-16) <= const_blk_plain then
+                sig_out_text <= std_logic_vector(sig_dec_res(RSA_WIDTH-17 downto 0));
+                sig_out_n    <= sig_dec_res(RSA_WIDTH-9 downto RSA_WIDTH-16);
                 sig_state    <= s_out_load;
               else
                 sig_state    <= s_bad;
@@ -1249,15 +1250,15 @@ port_from_gui_data_ind(0) <= sig_ind;
             end if;
 
           when s_bad =>                           -- wrong keys or corrupt block
-            sig_out_text <= const_bad_text & std_logic_vector(to_unsigned(0, 152));
+            sig_out_text <= const_bad_text & std_logic_vector(to_unsigned(0, RSA_WIDTH - 16 - 88));
             sig_out_n    <= to_unsigned(11, 8);
             sig_state    <= s_out_load;
 
           -- stream the block's plaintext bytes to the PC
           when s_out_load =>
-            sig_tx_byte  <= sig_out_text(239 downto 232);
+            sig_tx_byte  <= sig_out_text(RSA_WIDTH-17 downto RSA_WIDTH-24);
             sig_tx_go    <= '1';
-            sig_out_text <= sig_out_text(231 downto 0) & x"00";
+            sig_out_text <= sig_out_text(RSA_WIDTH-25 downto 0) & x"00";
             sig_out_n    <= sig_out_n - 1;
             sig_state    <= s_out_arm;
 
