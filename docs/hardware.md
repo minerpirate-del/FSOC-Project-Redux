@@ -1,108 +1,119 @@
-# Optical Link – Hardware Component Reference
+# Hardware: netlists and component list
 
-*Reference written 2026-12-04, from the 256-bit RSA build.*
+This is the LTspice netlist for each board, lightly cleaned up from my own notes, with the real values the boards ended up with. **The netlist is the source of truth.** The LTspice schematic files in the repo (`shcematic.asc` and friends) are out of date and do not show the final values, so use the lists below.
 
-## Overview
+Board 1 sends green and receives blue. Board 2 sends blue and receives green. The two boards use the same circuit with different component values, because the lasers and the light levels differ. Both run at 7.5 Mbit/s.
 
-Each board has one laser transmitter and one photodiode receiver, built dead-bug from 2SC3357 RF transistors. Board 1 sends green and receives blue; board 2 sends blue and receives green. Both run at 7.5 Mbit/s.
+## Parts
 
-- **Transmitter:** the FPGA pin drives Q1, a low-side switch that turns the laser current on and off for each bit.
-- **Receiver:** the photodiode's current goes into Q2, a common-base stage that turns small current changes into a voltage at node c2. A divider feeds that to Q3, which squares it up into a 0/3.3 V logic signal (OUT) for the FPGA.
-- **Polarity:** light makes OUT go low, so pin.vhd inverts the received bit (`sig_invert_rx` = '1').
+| Ref | Part |
+| --- | --- |
+| Q1, Q2, Q3 | 2SC3357 (NPN RF transistor) |
+| D1, blue board | ams OSRAM PLT5 450GB laser diode |
+| D1, green board | ams OSRAM PLT5 520EB_Q laser diode (520 nm) |
+| Photodiode | Hamamatsu S597x series, TO-18 package |
+| Trimmers | Blue 3-lead trimmer potentiometers (one in the laser's current path, one in R4) |
+| Supplies | 9 V for the laser and photodiode bias, 3.3 V (V+) for the receiver, both tied to the FPGA's ground |
+| FPGA pins | TX on pin 47, RX on pin 48, through 330 Ω (`rpin`) |
 
-The LTspice netlist also contains B1, B2 and the `Cfake_*` parts. These model the laser's light output, the photodiode current and stray capacitance for simulation; they are not real components.
+## What is in the netlist and what is not
+
+`Vfpga`, `V2`, `V3` and `vpd` are sources. `B1` and `B2` model the laser's light output and the photodiode's current, and `Tloss` is the optical loss between them. The `Cfake_*` capacitors are the stray capacitance of the probes, breadboard and wiring, put in as named parts so the simulation matches the bench (see Phase 6 of the [engineering log](engineering-log.md) for why the scope probe mattered so much). `Cfake_pd`, `Cfake_x`, `Cfake_mid`, `Cfake_out` and `cfake_pin` are not real components.
+
+On the real boards the photodiode bias is 9 V through 220 Ω with 100 nF to ground. The 5 V source `vpd` in the netlist is the simulation's stand-in.
+
+## Board 2: blue TX, green RX
+
+Laser trimmer near full (not full). Receiver trimmer at max, supplemented with a 47 Ω resistor. The base resistor was raised from 470 Ω to 1 kΩ with a 47 pF capacitor in parallel.
 
 ```
-FPGA pin 47 -> Rb -> Q1 -> laser ~~~ light ~~~> photodiode -> Q2 -> Q3 -> 330 ohm -> FPGA pin 48
- (TX bit)             (switch)                  (other board)  (I-to-V)  (logic)     (RX bit)
+Vfpga N003 0 PULSE(0 3.3 0 2n 2n {Tb} {2*Tb})
+V2 vcc 0 9V
+D1 P001 N004 LD
+Q1 N004 N005 0 0 QF
+Rb N005 N003 1k              ; with 47 pF in parallel
+B1 popt 0 V=0.6*max(0,I(D1)-38m)
+B2 pdbias pdout I=0.27*V(popt)*{Tloss}
+Cfake_pd pdout pdbias 4p
+re2 0 pdout 330
+Q3 out N002 0 0 QF
+Rc3 N001 out 470
+V3 N001 0 3.3v
+Cfake_x pdout 0 65p
+rvb N001 vb 5.1k
+R2 0 vb 2.2k
+C3 0 vb 100n
+Q2 c2 vb pdout 0 QF
+rc2 N001 c2 1k
+R3 N002 c2 2k
+R4 0 N002 1k + trimmer       ; trimmer at max, plus 47 ohm
+Cfake_mid 0 c2 50p
+Cfake_out 0 out 10p
+rlim vcc P001 150 + trimmer  ; trimmer near full
+vpd pdbias 0 5v
+rpin out fpga 330
+cfake_pin 0 fpga 5p
+.model LD D(Is=2e-28 N=3 Rs=5 Cjo=20p)
+.model QF NPN(Is=1e-15 Bf=100 Tf=25p Cjc=0.65p Cje=1p Vaf=50)
+.param Tloss=0.4
+.param Tb=1/15Meg
+.tran 0 {40*Tb}
 ```
 
-The only path between the boards is the light; everything else is copper on one board. See the signal chain in the top-level README.
+## Board 1: green TX, blue RX
 
-## Laser transmitter
+The laser resistor was changed from 68 Ω to 51 Ω. The receiver trimmer sits at about 25% active on a 1.1 kΩ resistor.
 
-Q1 switches the laser's ground side: FPGA bit high → Q1 on → laser lit. The two lasers need different current and base drive, so their resistor values differ.
+```
+Vfpga N003 0 PULSE(0 3.3 0 2n 2n {Tb} {2*Tb})
+V2 vcc 0 9V
+D1 P001 N004 LD
+Q1 N004 N005 0 0 QF
+Rb N005 N003 470             ; with 47 pF in parallel
+B1 popt 0 V=0.6*max(0,I(D1)-38m)
+B2 pdbias pdout I=0.27*V(popt)*{Tloss}
+Cfake_pd pdout pdbias 4p
+re2 0 pdout 330
+Q3 out N002 0 0 QF
+Rc3 N001 out 470
+V3 N001 0 3.3v
+Cfake_x pdout 0 65p
+rvb N001 vb 5.1k
+R2 0 vb 2.2k
+C3 0 vb 100n
+Q2 c2 vb pdout 0 QF
+rc2 N001 c2 1k
+R3 N002 c2 2k
+R4 0 N002 1.1k + trimmer     ; trimmer about 25% active
+Cfake_mid 0 c2 50p
+Cfake_out 0 out 10p
+rlim vcc P001 51 + trimmer   ; trimmer at 0%
+vpd pdbias 0 5v
+rpin out fpga 330
+cfake_pin 0 fpga 5p
+.model LD D(Is=2e-28 N=3 Rs=5 Cjo=20p)
+.model QF NPN(Is=1e-15 Bf=100 Tf=25p Cjc=0.65p Cje=1p Vaf=50)
+.param Tloss=0.4
+.param Tb=1/15Meg
+.tran 0 {40*Tb}
+```
 
-| Part (netlist name) | Blue TX | Green TX | Job |
-| --- | --- | --- | --- |
-| 9 V supply (`V2`, `vcc`) | 9 V | 9 V | Laser supply |
-| Rlim + trimmer (`rlim`) | 150 Ω + 100 Ω trimmer, near full | 51 Ω + trimmer at 0 | Sets laser current; the trimmer fine-tunes brightness |
-| Laser diode (`D1`) | Blue laser (ams OSRAM PLT5 450GB) | Green laser (ams OSRAM PLT5 520EB\_Q, 520 nm) | Anode to Rlim, cathode to Q1 collector |
-| Q1 | 2SC3357 | 2SC3357 | Low-side switch, emitter to ground |
-| Base resistor (`Rb`) | 1 kΩ | 470 Ω | Limits base current drawn from the FPGA pin |
-| Speed-up capacitor | 47 pF across Rb | 47 pF in series with 100 Ω, across Rb | Pulls charge out of the base at turn-off |
-| FPGA TX pin (`Vfpga`) | `port_data_out_ser` | `port_data_out_ser` | 3.3 V logic bit stream |
+## On both boards
 
-**Why the speed-up capacitor:** without it, Q1 stayed saturated for about 140 ns after the bit ended, which is longer than one 133 ns bit. The capacitor dumps the stored base charge at each edge, so the light now follows the data. On the green board, the 100 Ω in series limits the capacitor's current spike into the base and damps ringing.
-
-**Why 51 Ω on green:** with 68 Ω the green laser current was too low and the received edges ramped slowly. 51 Ω with the trimmer at 0 gave clean edges.
-
-## Photodiode receiver
-
-The receiver has three stages: a biased photodiode, a common-base current-to-voltage stage (Q2), and a switching stage (Q3) that makes a clean logic level. Node names match the netlist; X is the Q2 emitter and Y is the Q3 base.
-
-**Stage 1: photodiode**
-
-| Part | Value | Job |
-| --- | --- | --- |
-| Photodiode | — | Pin 1 (cathode) to the bias node, pin 3 (anode) to X. Light makes current flow from 9 V into X |
-| Bias resistor | 220 Ω to 9 V | Feeds the reverse bias; with the capacitor, filters supply noise |
-| Bias capacitor | 100 nF to ground | Holds the bias node steady (220 Ω × 100 nF ≈ 7 kHz corner) |
-
-About 9 V of reverse bias lowers the photodiode's capacitance, which makes it faster.
-
-**Stage 2: Q2, common-base current-to-voltage** (`Q2`, collector `c2`, base `vb`, emitter X = `pdout`)
-
-| Part | Value | Job |
-| --- | --- | --- |
-| `rvb` / `R2` | 5.1 kΩ / 2.2 kΩ from 3.3 V | Holds Q2's base at about 1.0 V |
-| `C3` | 100 nF | Makes the base an AC ground, so Q2 works as common-base |
-| `re2` | 330 Ω, X to ground | Sets Q2's idle current (about 0.8 mA) and carries the photocurrent to ground |
-| Q2 | 2SC3357 | Its emitter is a very low impedance, so the photodiode's capacitance barely slows it down |
-| `rc2` | 1 kΩ to 3.3 V | Collector load: turns the change in Q2's current into a voltage at c2 |
-
-Light adds current at X, which lowers Q2's emitter current. Q2's collector current drops, and c2 rises.
-
-**Stage 3: Q3, switch to logic level** (`Q3`, base Y = `N002`, collector = OUT)
-
-| Part | Value | Job |
-| --- | --- | --- |
-| `R3` | 2 kΩ, c2 to Y | Top of the threshold divider |
-| `R4` | 1 kΩ + 47 Ω + trimmer (blue RX) or 1 kΩ + 100 Ω + trimmer (green RX), Y to ground | Bottom of the divider; the trimmer sets where Q3 switches, which balances the high and low bit widths |
-| Q3 | 2SC3357 | Turns on when Y passes \~0.7 V and pulls OUT low |
-| `Rc3` | 470 Ω to 3.3 V | Pull-up: OUT sits at 3.3 V when Q3 is off |
-| `rpin` | 330 Ω, OUT to the FPGA pin | Limits current into the FPGA pin and damps ringing on the wire |
-
-Light → c2 high → Y high → Q3 on → OUT low. That inversion is undone in pin.vhd.
-
-## Power, decoupling and FPGA connections
-
-Two rails feed each board: 9 V for the laser and photodiode bias, and 3.3 V (V+) for the receiver transistors. All grounds, including the FPGA's, are tied together.
-
-| Item | Connection | Job |
-| --- | --- | --- |
-| 9 V supply | Rlim (laser), 220 Ω (photodiode bias) | Laser current and photodiode reverse bias; this wire can be long |
-| V+ 3.3 V | From the Analog Discovery 3 supply | Feeds `rvb`, `rc2`, `Rc3`. Not taken from the Cmod's PMOD 3.3 V pin, which failed earlier |
-| 100 nF + 1 µF | V+ to ground, at the circuit | Local decoupling: the 100 nF handles fast edges, the 1 µF slower dips |
-| 100 nF + 1 µF | 9 V to ground, at the circuit | Same for the 9 V rail, which switches the laser current every bit |
-| `port_data_out_ser` | FPGA pin → base network of Q1 | Transmit bit stream |
-| `port_data_in_des` | OUT → 330 Ω → FPGA pin | Received bit stream |
-| USB | Cmod A7 ↔ PC | Power for the FPGA and the 76 923 baud chat UART |
-
-Check every wire before power-up: 9 V on any FPGA or 3.3 V node destroys the board.
+- 1 µF and 100 nF capacitors in parallel from V+ to ground, and from 9 V to ground, at the circuit.
+- Photodiode: cathode through 220 Ω to 9 V, 100 nF from the bias node to ground, anode to node X (`pdout`).
+- All grounds, including the FPGA's, are tied together. Check every wire before power-up, because 9 V on any FPGA or 3.3 V node destroys the board.
 
 ## Calibration notes
 
-The link is calibrated for 7.5 Mbit/s and passes 27 kB messages with 0 code errors, 5 out of 5. These are the settings and lessons that got it there.
-
-| Topic | What we found |
+| Topic | What I found |
 | --- | --- |
-| Base drive | A 470 Ω base alone left Q1 saturated \~140 ns; the 47 pF speed-up capacitor fixed it |
-| Green laser current | 68 Ω gave slow edges at OUT; 51 Ω with the trimmer at 0 fixed it |
-| Blue laser current | 150 Ω + trimmer near full; a tight beam at full current overdrove the receiver |
-| Receiver threshold | Set with the R4 trimmer until high and low bits on OUT have equal widths |
-| Lens focus | Too tight a spot saturates the photodiode; a looser lens gave cleaner bits |
-| Probing | Never probe Y: the probe's capacitance makes Q3 oscillate. Probe OUT or c2 |
-| Comma skew | 0–20 ns run-length skew on the comma stream is normal and harmless |
+| Base drive | A 470 Ω base alone left Q1 saturated for about 140 ns, longer than a bit. The 47 pF speed-up capacitor cut the turn-off to 20 to 40 ns |
+| Green laser current | 68 Ω gave slow edges at OUT. 51 Ω with the trimmer at 0 fixed it |
+| Blue laser current | 150 Ω plus the trimmer, near full. The blue laser's lasing cliff sits between 270 and 330 Ω |
+| Receiver threshold | Set with the R4 trimmer until the high and low pulses at OUT are equal. Final results: blue link 86.3 / 87.5 ns, green link 102 / 100 ns on the breadboard, then 103 / 107 ns and 104 / 97 ns on the dead-bug boards |
+| Lens | Too tight a spot saturates the photodiode. A looser lens gave cleaner bits |
+| Probing | Never probe node Y (`N002`, the Q3 base): the probe's capacitance makes the RF transistors oscillate. Probe OUT or c2 |
+| Power | The receiver's 3.3 V comes from the Analog Discovery 3, not the Cmod's Pmod 3.3 V pin |
 
-At 15 Mbit/s each bit is 67 ns, so the \~30–40 ns edges seen at 7.5 Mbit/s would take half a bit. Expect to re-tune both trimmers before moving up.
+At 15 Mbit/s each bit is 67 ns, so the 30 to 40 ns edges seen at 7.5 Mbit/s would take up half a bit. Both trimmers would need re-tuning before going faster.

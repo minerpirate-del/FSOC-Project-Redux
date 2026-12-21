@@ -12,15 +12,15 @@ The serializer test bench in the Vivado simulator at 1:38 AM, photographed off t
 
 | | |
 |---|---|
-| ![Green laser module under test](gallery/2026-11-28_green-laser-test.jpg) | ![Blue laser spot on a playing card](gallery/2026-12-01_blue-laser-spot.jpg) |
-| **28 Nov, green laser under test.** The green module on the bench, lit, with the scope software open on the laptop. | **1 Dec, 1:35 AM, blue laser.** The blue beam on the back of a playing card, used as a target to check the spot. |
+| ![Blocking the green laser from the photodiode](gallery/2026-11-28_blocking-green-laser-from-photodiode.jpg) | ![Blue laser spot on a playing card](gallery/2026-12-01_blue-laser-spot.jpg) |
+| **28 Nov, blocking the green laser from the photodiode.** My hand in the green beam, to confirm that the signal on the scope was coming from the laser and nothing else. | **1 Dec, 1:35 AM, blue laser.** The blue beam on the back of a playing card, used as a target to check the spot. |
 
 Earlier bench shots, not dated:
 
 | | | |
 |---|---|---|
-| ![First breadboard with a green laser](gallery/undated_first-breadboard-green-laser.jpg) | ![Laser module with hand-written label](gallery/undated_laser-module-labelled.jpg) | ![Laser module with its two leads](gallery/undated_laser-module-leads.jpg) |
-| An early breadboard with a green laser module lit and a 14-pin logic IC next to it. | One of the laser modules, with a hand-written marking on the barrel. | A laser module with its two stripped leads (one red). |
+| ![First breadboard with a green laser](gallery/undated_first-breadboard-green-laser.jpg) | ![Diode module with hand-written label](gallery/undated_diode-module-labelled.jpg) | ![Laser module with its two leads](gallery/undated_laser-module-leads.jpg) |
+| An early breadboard with a green laser module lit and a 14-pin logic IC next to it. | One of the diode modules, labelled by hand on the barrel. | A laser module with its two stripped leads (one red). |
 
 ## The receiver part
 
@@ -48,30 +48,27 @@ The received signal on a Digilent Discovery 3 in WaveForms, channel 2, 100 MHz s
 | | |
 |---|---|
 | ![Laptop showing the scope next to the bench](gallery/2026-12-02_scope-and-bench-a.jpg) | ![Another view of the laptop and bench](gallery/2026-12-02_scope-and-bench-b.jpg) |
-| The whole set-up at about midnight: scope on the laptop, the breadboard, and the green beam on the table. | A moment later, with a different trace on screen as the settings were changed. |
+| The whole set-up at about midnight. At this stage the K28.5 comma was fully visible on the scope, which was a huge win. | Another view a moment later, with the K28.5 comma on screen again. The peaks are very sharp. |
 
 ![Breadboard and green laser, close up](gallery/2026-12-02_breadboard-green-laser-b.jpg)
 
 ## The dead-bug build
 
-The final circuits were soldered dead-bug style: components held in the air by their own leads and soldered directly to each other, with grounds tied to a plain copper-clad board. There is no printed circuit board, and every joint was made by hand. Two of these boards were built, one for each end of the link, and they differ only slightly; the photos below show one of them.
+The final circuits were soldered dead-bug style: components held in the air by their own leads and soldered directly to each other, with grounds tied to a plain copper-clad board. There is no printed circuit board, and every joint was made by hand. Two of these boards were built, one for each end of the link, and they differ only slightly; the photos show one of them.
 
 ![Dead-bug circuit being built next to the copper board](gallery/build-in-progress_dead-bug-on-cardboard.jpg)
 
 **In progress.** A circuit in the middle of being built on a piece of cardboard before it was joined to the board. Resistors, a 104 ceramic capacitor and a transistor are soldered leg to leg.
 
-Finished boards, photographed 21 December 2026:
+Photographed 21 December 2026, **after the project was done**. The dead bug is not fully wired in these photos: it was taken out of its box just to take pictures for this repo.
 
-![Dead-bug board, overview](gallery/2026-12-21_dead-bug-board-overview.jpg)
+![Dead-bug board, photo a](gallery/2026-12-21_dead-bug-a.jpg)
 
-The copper-clad board with the circuit, two blue trimmer potentiometers, soldered ground tie-downs, and jumper leads running off the board. The small circuit on the left is a separate sub-circuit with its own tape label.
-
-| | |
-|---|---|
-| ![Dead-bug board from another angle](gallery/2026-12-21_dead-bug-board-angle.jpg) | ![Transistor cluster side view](gallery/2026-12-21_dead-bug-side-circuit.jpg) |
-| The same board from a lower angle. | The small off-board sub-circuit: two resistors, a capacitor and a transistor on a header strip. |
+**a.** The copper-clad board with the circuit, two blue trimmer potentiometers, soldered ground tie-downs, and jumper leads running off the board. The small circuit on the left is a separate sub-circuit with its own tape label.
 
 | | |
 |---|---|
-| ![Transistor cluster on the dead-bug board](gallery/2026-12-21_dead-bug-transistor-cluster.jpg) | ![Dead-bug closeup](gallery/2026-12-21_dead-bug-closeup.jpg) |
-| The transistor cluster from the side. The transistors are the small black three-lead parts, with their leads twisted and soldered to the resistors and capacitors. | A closer, shallow-focus view of the same cluster. |
+| ![Dead-bug photo b](gallery/2026-12-21_dead-bug-b.jpg) | ![Dead-bug photo c](gallery/2026-12-21_dead-bug-c.jpg) |
+| **b.** The small off-board sub-circuit: two resistors, a capacitor and a transistor on a header strip. | **c.** The transistor cluster from the side. The transistors are the small black three-lead parts, with their leads twisted and soldered to the resistors and capacitors. |
+| ![Dead-bug photo d](gallery/2026-12-21_dead-bug-d.jpg) | ![Dead-bug photo e](gallery/2026-12-21_dead-bug-e.jpg) |
+| **d.** The same board from a lower angle. | **e.** A closer, shallow-focus view of the same cluster. |
