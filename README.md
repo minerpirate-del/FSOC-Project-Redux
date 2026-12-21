@@ -47,6 +47,7 @@ Full component-by-component description, values and calibration notes are in [do
 | `docs/hardware.md` | Circuit description, component values, calibration lessons |
 | `docs/pin-vhd-reference.md` | Every signal, process and function in the top level (`pin.vhd`) |
 | `docs/mailbox-rsa-reference.md` | Mailbox, link handshake, RSA core, keys and MATLAB GUI reference |
+| `docs/gallery.md` | Photos from the bench: oscilloscope traces, the laser and photodiode, the dead-bug build |
 | `docs/log/` | Day-by-day progress log |
 | `encoder/`, `decoder/` | Standalone Vivado projects for simulating the 8b/10b encoder and decoder ([8b10b_VHDL](https://github.com/fransschreuder/8b10b_VHDL) by Frans Schreuder, Apache-2.0) |
 | `pin_to_pin/Pin_to_pin/pin/` | The main Vivado project: top level `pin.vhd`, `gui_mailbox.vhd`, serializer, deserializer, RSA core and keys (`sources_1/imports/Downloads/`), constraints and testbenches |
