@@ -127,7 +127,7 @@ The receiver samples each bit twice (at its edge and its middle), steers the RX 
 | `sig_idlestate_rx` | '1' while commas arrive (checked at s1, including ±1-bit-shifted commas); '0' during a message |
 | `sig_idlestate_rxrising1/2`, `sig_idlestate_rxrising` | Rising-edge detector: one pulse when a message ends |
 | `sig_err_run` | Consecutive code errors, 0–3 |
-| `sig_resync` | 1-clock pulse after 4 code errors in a row: drop framing and hunt for a comma again |
+| `sig_resync` | 1-clock pulse after 4 code or disparity errors in a row: drop framing and hunt for a comma again |
 | `sig_rx_seen` | Latches '1' the first time the receiver leaves idle (LD2) |
 | `sig_dec_ko`, `sig_dec_code_err`, `sig_dec_disp_err` | Declared, unused (the `sig_ko` / `sig_code_err` copies are the live ones) |
 
@@ -167,7 +167,7 @@ Received bytes go to the mailbox as data + address + write enable. The mailbox r
 
 | Signal | Meaning |
 | --- | --- |
-| `sig_lock_bad` | Set at each snapshot when no characters arrived or more than 1 in 4 had code errors |
+| `sig_lock_bad` | Set at each snapshot when no characters arrived or more than 1 in 4 had code or disparity errors |
 | `sig_wd_s1..s3` | `sig_stats_tog` synchronized into `port_clk` |
 | `sig_wd_bad_cnt` | Bad windows in a row (0–3); 2 triggers a reset |
 | `sig_wd_idle` | `port_clk` cycles since the last snapshot; 60 000 000 (5 s) triggers a reset |
@@ -212,7 +212,7 @@ Listed in the order data flows: clocks, transmit, receive, then housekeeping. Un
 | \[deserializer FSM\] | RX falling | s0: takes the deserializer word into the decoder. s1: latches the byte, advances the address. s2: raises write enable. s3–s9: wait. Times the write-enable pulse; sets `sig_to_len` at message end |
 | \[idle edge detect\] | RX | Rising-edge detector on `sig_idlestate_rx` → `sig_idlestate_rxrising` |
 | `proc_stats` | RX | Counts the six statistics for 2 s, snapshots them into `sig_stats`, flips `sig_stats_tog`, sets `sig_lock_bad` |
-| `proc_resync` | RX | 4 code errors in a row → 1-clock `sig_resync`, which drops framing and re-hunts for a comma |
+| `proc_resync` | RX | 4 code or disparity errors in a row → 1-clock `sig_resync`, which drops framing and re-hunts for a comma |
 | `proc_watchdog` | 12 MHz | 2 bad stats windows in a row, or 5 s with no window → 1 ms reset of everything via `sig_rst` |
 | \[comma counter\] | RX falling | Legacy; never counts (see above) |
 | \[empty process\] | RX falling | Placeholder with no body |

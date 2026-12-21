@@ -15,7 +15,7 @@ gui\_mailbox.vhd sits between the PC (UART, 76 923 baud) and pin.vhd. It buffers
 5. A match → the sender sends AUTH (0xFD, sent as K29.7). The receiver echoes AUTH back and the sender's PC gets F8 (SENT).
 6. On AUTH, the receiver decrypts block by block with its own private key and streams the text to its PC. In PT mode it streams the bytes as they are.
 
-A bad or missing echo → resend (3 tries). No AUTH back → resend AUTH only (3 tries). Then F9 (UNSUCCESSFUL). A receiver drops a held message if AUTH does not arrive within 2 s.
+A bad or missing echo → resend (3 tries). No AUTH back → resend AUTH only (3 tries). If all 3 tries fail, wait 5 s and try 3 more, wait 10 s and try 3 more (three rounds in total, the course's backoff requirement). Then F9 (UNSUCCESSFUL). A receiver drops a held message if AUTH does not arrive within 2 s.
 
 **Reserved bytes** (none can occur in UTF-8 text)
 
@@ -179,7 +179,8 @@ Each process owns its own signals; they talk through toggles, pending flags and 
 | `l_idle` | both | Received message → echo it, go to `l_hold`. PC message → send it, go to `l_wait_echo` |
 | `l_wait_echo` | sender | Echo of the right length → compare; wrong length or timeout → report, retry |
 | `l_cmp_addr`, `l_cmp_wait`, `l_cmp_chk` | sender | Compare echo with original byte by byte; mismatch → report, retry; all match → send AUTH |
-| `l_retry` | sender | Resend, or give up with F9 after 3 tries |
+| `l_retry` | sender | Resend; after 3 tries go to `l_backoff`, or give up with F9 after the third round |
+| `l_backoff` | sender | Wait 5 s (after round 1) or 10 s (after round 2) on a shared countdown, then start the next round of 3 tries |
 | `l_wait_auth` | sender | AUTH back → F8; timeout → resend AUTH (3 tries) |
 | `l_hold` | receiver | AUTH → echo AUTH, show the message; resent message → echo again (max 3); 2 s → drop, report 'H' |
 | `l_show` | both | Hand the job to `proc_send` when it is free |

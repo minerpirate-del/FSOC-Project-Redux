@@ -22,7 +22,7 @@ PC (MATLAB chat GUI) <-UART 76 923 baud-> gui_mailbox (buffers, RSA, delivery ha
 - **Boards.** Board 1 sends green and receives blue. Board 2 sends blue and receives green, so each board's own laser sits beside a receiver it does not feed.
 - **Line code.** 8b/10b, with K28.5 commas sent when idle so the receiver always has edges to lock onto. 10 line bits per byte at 7.5 Mbit/s gives 750 kB/s of payload.
 - **Clock recovery.** The receiver has no clock from the other board. A bang-bang phase detector samples each bit at its edge and its middle (IDDR on both clock edges), then steers an MMCM with fine phase shift (about 30 ps per step) until the sampling point is centred in the bit.
-- **Reliability.** Statistics (characters, commas, code errors, disparity errors, messages, phase steps) are reported every 2 s. A watchdog resets the link if it loses lock. The messaging layer echoes every message back, compares it byte for byte, and only then sends an AUTH character (K29.7). It makes up to 3 attempts before reporting failure.
+- **Reliability.** Statistics (characters, commas, code errors, disparity errors, messages, phase steps) are reported every 2 s. A watchdog resets the link if it loses lock. The messaging layer echoes every message back, compares it byte for byte, and only then sends an AUTH character (K29.7). It retries in three rounds of three attempts, with 5 s and 10 s waits between rounds, before reporting failure.
 - **Encryption.** In CT mode each 30-byte block is encrypted with the other board's public key (256-bit RSA, e = 65537), sent as 64 hex characters, and decrypted with the receiver's private key. The RSA core is a shift-and-add modular multiplier with a 64-bit adder, running at 150 MHz. A decryption takes about 10 ms per block. PT mode skips the encryption.
 
 ## Building it
@@ -67,6 +67,10 @@ Full component-by-component description, values and calibration notes are in [do
 - [ ] 512-bit RSA: passes simulation, but returned `[bad block]` on the boards, so it was dropped for the demo (timing is the first suspect)
 - [ ] Higher bit rates: a built-in PRBS bit-error tester and eye-width scan using the phase stepper
 - [ ] Faster receiver front end (the 1.6 pF photodiode can do far more than the current transistor stages)
+
+## FPGA resources
+
+Digilent Cmod A7-35T (XC7A35T), final build: 22% of LUTs, 19% of registers, 40 of 50 block RAM tiles (the message buffers), 3 MMCMs. Timing met with the RSA core at 150 MHz (worst setup slack +0.60 ns).
 
 ## Tools
 
