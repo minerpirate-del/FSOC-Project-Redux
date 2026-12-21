@@ -4,7 +4,9 @@ A two-board, full-duplex free-space optical communication link built on Digilent
 
 Started 2026-10-10 (repo created 2026-11-14). The link works: it is calibrated at **7.5 Mbit/s** and passes **27 kB messages with 0 code errors, 5 runs out of 5**.
 
-Built for an FPGA class. My lab partner, Ian Jobson, and I worked on the RSA encryption together. I did the rest: the optical hardware, the core VHDL design, the integration, and all of the debugging and testing on the boards. The MATLAB GUI and some supporting code were AI generated, as laid out in the disclosure below.
+This was a personal project for a while before it was a class project. I used my graduate-level FPGA course as the excuse to finally build it. The biggest hurdle was the digital design, which is what had kept me from attempting the idea, and the FPGA skills from the course are what let me execute it. It is still a work in progress and can get better later.
+
+My lab partner, Ian Jobson, and I worked on the RSA encryption together. I did the rest: the optical hardware, the core VHDL design, the integration, and all of the debugging and testing on the boards. The MATLAB GUI and some supporting code were AI generated, as laid out in the disclosure below.
 
 > I am fully disclosing any and all use of AI on this project. The details, and the open-source code I built on, are in [AI_USE.md](AI_USE.md) and [THIRD_PARTY.md](THIRD_PARTY.md). This is a learning project: the RSA is textbook RSA with demo keys and is **not secure**.
 
