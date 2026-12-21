@@ -255,7 +255,7 @@ The GUI is one polling loop: every 20 ms it sends anything queued, reads the ser
 | --- | --- |
 | `slow`, `baud` | Must match `const_gui_slow`: 76 923 baud |
 | `EOT`, `ST_SENT`, `ST_FAIL`, `ST_STATS`, `ST_DBG`, `ST_REPLY`, `CMD` | 0x04, F8, F9, FA, F7, F5, F6 |
-| `SEND_TIMEOUT` | 20 s safety net if the board never answers |
+| `SEND_TIMEOUT` | 45 s safety net if the board never answers (raised from 20 s so it outlasts the 5 s + 10 s retry backoff) |
 | `h.port` | Serial port object |
 | `h.rxbuf` | Bytes received but not yet ended by 0x04 |
 | `h.sending`, `h.sendTimer`, `h.tagIdx`, `h.lastLen` | Message in flight, its timer, its log line, its length |

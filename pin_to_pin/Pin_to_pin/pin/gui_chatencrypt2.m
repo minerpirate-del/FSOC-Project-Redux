@@ -50,7 +50,7 @@ function gui_chat
 	ST_DBG=hex2dec('F7');    % FPGA -> PC: why a try failed
 	ST_REPLY=hex2dec('F5');  % FPGA -> PC: reply to a PT/CT request [F5][P or C][S, R or -][bytes]
 	CMD=hex2dec('F6');       % PC -> FPGA: PT/CT request [F6][P or C][04]
-	SEND_TIMEOUT=20;         % seconds; safety net if the FPGA never reports a status
+	SEND_TIMEOUT=45;         % seconds; safety net if the FPGA never reports a status
 
 	% Initialize UI
 	h.closefig=0;
