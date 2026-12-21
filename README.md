@@ -49,7 +49,7 @@ The RSA keys in the repo are demo keys.
 | --- | --- |
 | `docs/engineering-log.md` | The troubleshooting story, phase by phase |
 | `docs/hardware.md` | The LTspice netlist and component list, per-board settings, calibration notes |
-| `docs/gallery.md` | Photos from the bench: oscilloscope traces, the lasers and photodiode, the dead-bug boards |
+| `docs/gallery.md` | Bench photos and 34 numbered screenshots (scope captures, LTspice, GUI, timing), with a contents list |
 | `docs/pin-vhd-reference.md` | AI-generated reference: every signal, process and function in the top level (`pin.vhd`) |
 | `docs/mailbox-rsa-reference.md` | AI-generated reference: mailbox, link handshake, RSA core, keys and MATLAB GUI |
 | `docs/log/` | Day-by-day progress log |
