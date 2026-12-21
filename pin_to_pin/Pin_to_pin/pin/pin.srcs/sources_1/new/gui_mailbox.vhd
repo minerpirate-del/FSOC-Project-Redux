@@ -1,82 +1,4 @@
--- gui_mailbox: black box between gui_chat.m (UART) and the rest of the design.
--- The top level never sees UART bits.  It only sees a message and its length.
---
--- Wire format to/from the PC (handled in here): UTF-8 text bytes, then 0x04.
---
--- [RSA] Encryption sits between the PC UART and the link; pin and the handshake are unchanged.
---   PC -> board : text goes into a plaintext buffer.  proc_enc cuts it into 30-byte blocks,
---                 block = 00 | n | 30 bytes (n = bytes used, rest zero), encrypts each with the
---                 OTHER site's public key (256-bit, e = 65537) and writes 64 hex chars per block
---                 into rx_ram.  Only then does the link FSM see "the PC typed a message".
---                 Hex keeps 0xFD (AUTH) and 0x04 (EOT) out of the link.
---   board -> PC : after AUTH (handshake exactly as before) proc_send decrypts the held hex
---                 block by block with OUR private key and streams the plaintext to the PC.
---                 A block that does not decrypt to a valid 00|n|... block prints "[bad block]"
---                 (that means the two boards' rsa_keys site switches do not pair up).
---   Max message = (2**gen_addr_bits / 64) * 30 bytes = 30720 for 16 address bits (the hex
---   ciphertext then just fills rx_ram); longer input is cut off, like before.
---   [RSA CLOCK] The two RSA cores run on their own fast clock from an MMCM inside this file:
---   12 MHz x 50 / gen_rsa_div  (3.0 -> 200 MHz, 4.0 -> 150 MHz, 5.0 -> 120 MHz).
---   Everything else stays on port_clk exactly as before.  The only crossings are:
---     start : the 12 MHz side flips sig_*_req; the fast side syncs it (2 flops) and pulses start.
---     done  : the fast side copies req into sig_*_ack; the 12 MHz side syncs it and sees
---             ack = req.  The operand and the result are held still the whole time, so
---             nothing else needs syncing.  The .xdc must declare the RSA clock asynchronous.
---   gen_sim = true replaces the MMCM with a behavioural clock (for GHDL; no UNISIM needed).
---
--- FROM the GUI (the PC sent a message; top level should encode it and send it out)
---   port_from_gui_trig : 1 GUI-clock pulse, a complete message is ready
---   port_from_gui_len  : number of bytes in the message (held until the next one)
---   port_from_gui_addr : byte address to read   -> port_from_gui_data (1 clock later)
---   A message longer than the buffer is cut off at the buffer size.
---
--- TO the GUI (the top level received a message and wants it shown in the chat)
---   write the bytes with port_to_gui_addr / port_to_gui_data / port_to_gui_we
---   put the byte count on port_to_gui_len, then pulse port_to_gui_trig
---
--- DELIVERY HANDSHAKE (all of it lives in proc_link below; the PC and pin know nothing about it)
---   A = side whose PC typed the message, B = the other side.
---     1. A -> B : the message                     B holds it, does not show it yet
---     2. B -> A : the same message back (echo)    A compares it byte for byte
---     3. A -> B : AUTH  (one byte, 0xFD)          B shows the message on its PC
---     4. B -> A : AUTH back                       A tells its PC "SENT"
---   No echo / bad echo -> A resends the message.  No AUTH back -> A resends AUTH.
---   After const_max_tries of either, A tells its PC "NOT DELIVERED".
---   B drops a held message if no AUTH comes within the hold timeout.
---   B echoes a held message at most const_max_tries times, so junk (e.g. garbage from pin's
---   receiver while it locks at power-up) cannot bounce back and forth forever.
---
--- Reserved bytes (none of them can appear in UTF-8 text):
---   0xFD  AUTH on the link.  Pin must send it with the K flag set (K29.7).
---   0xF8  to the PC: message delivered        0xF9  to the PC: not delivered
---   Both are sent as a one-byte message: [F8 04] or [F9 04].
---   0xFA  to the PC: link statistics  [FA][36 hex chars][04]
---   0xF7  to the PC: why a try failed [F7][reason][try][5 hex: a][2 hex: b][2 hex: c][04]
---           reason 'T' no echo (timeout)      'L' echo wrong length   (a = echo length)
---                  'M' echo byte mismatch     (a = index, b = byte I sent, c = byte that came back)
---                  'A' no AUTH back (timeout)
---                  'H' (receiver side) held message dropped, AUTH never came (a = held length)
---           try    ASCII digit: which try failed ('1', '2', ...)
---   [MODE]  [F6][p][04] / [F6][c][04] from the PC: switch this board to PT mode / CT mode.
---           Reply [F5][p or c][P or C][04] (the mode now in force).
---           CT mode (power-up default): send encrypted, decrypt what arrives (as described above).
---           PT mode: send the typed bytes as they are, show what arrives as it is.
---           Mismatched boards on purpose show garbage: CT -> PT prints the hex ciphertext,
---           PT -> CT prints "[bad block]" (raw text is not a valid encrypted block).
---   [PT/CT] 0xF6  from the PC: request  [F6][P or C][04]     (P = plaintext, C = ciphertext)
---           0xF5  to the PC:   reply    [F5][P or C][S, R or -][bytes...][04]
---           S = the last message was one this board sent, R = one it received, - = none yet.
---           The board keeps "the last message" itself, so the GUI can be closed and reopened
---           and still asks for (and gets) the right thing.  Plaintext of a received message is
---           decrypted again from the held ciphertext when asked for.
---
--- GUI SPEED SWITCH: flip const_gui_slow below.
---   false -> GUI at 12 MHz, UART 921600 baud
---   true  -> GUI at  1 MHz, UART 76923 baud  (12 MHz / 12 clocks, 13 GUI clocks per bit)
---   Everything stays on port_clk; the state machines just advance on a 1-in-12 clock enable,
---   so no new clock or constraints.  The RAMs and the to-GUI trigger catcher stay on the raw
---   12 MHz clock so short pulses from the fast domains are not missed.  The PC side
---   (gui_chat.m) must use the matching baud.
+
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -147,7 +69,9 @@ signal sig_from_gui_data_ind: std_logic_vector(0 downto 0):="1";
   constant const_tick_hz   : integer := 12_000_000 / const_ce_div;   -- GUI clocks per second
   constant const_timeout   : integer := (const_tick_hz / 1000) * gen_timeout_ms;
   constant const_hold_time : integer := 4 * const_timeout;  -- B outlasts all of A's retries
-
+  --constant const_hold_time : integer := 4 * const_timeout;  -- B outlasts all of A's retries
+  constant const_backoff1  : integer := 5  * const_tick_hz;   -- 5 s wait after the first 3 tries
+  constant const_backoff2  : integer := 10 * const_tick_hz;   -- 10 s wait after the second 3 tries
   -- [RSA] keys and block format
   function f_pick (g : boolean; a, b : rsa_word) return rsa_word is
   begin
@@ -207,7 +131,7 @@ signal sig_from_gui_data_ind: std_logic_vector(0 downto 0):="1";
   type type_enc  is ( e_idle, e_blk, e_addr, e_wait, e_load, e_start, e_rsa, e_hex, e_done,
                       e_cp_addr, e_cp_wait, e_cp_write );   -- [MODE] PT: plain copy
   type type_link is ( l_idle, l_wait_echo, l_cmp_addr, l_cmp_wait, l_cmp_chk,
-                      l_retry, l_wait_auth, l_hold, l_show );
+                      l_retry, l_wait_auth, l_hold, l_show, l_backoff );
   type type_src  is ( src_mine, src_theirs, src_auth );   -- what pin reads on port_from_gui_data
 
   signal sig_rx_ram : type_ram;
@@ -265,7 +189,7 @@ signal sig_from_gui_data_ind: std_logic_vector(0 downto 0):="1";
   signal sig_gui_pend  : std_logic := '0';
   signal sig_tries     : integer range 0 to const_max_tries := 0;
   signal sig_echoes    : integer range 0 to const_max_tries := 0;   -- echoes sent for the held message
-  signal sig_timer     : integer range 0 to const_hold_time := 0;
+    signal sig_timer     : integer range 0 to const_backoff2 := 0;
   signal sig_cmp_idx   : unsigned(gen_addr_bits downto 0) := (others => '0');
   signal sig_cmp_addr  : std_logic_vector(gen_addr_bits-1 downto 0) := (others => '0');
   signal sig_comparing : boolean;
@@ -401,6 +325,13 @@ signal sig_ind       : std_logic := '1';
   signal sig_ct_mode    : std_logic := '1';   -- '1' = CT (encrypt/decrypt), '0' = PT (as is). Written by proc_send
   signal sig_last_ct    : std_logic := '1';   -- mode the last message was handled in (for View PT)
 
+
+  --constant const_backoff1  : integer := 5  * const_tick_hz;   -- 5 s wait after the first 3 tries
+  --constant const_backoff2  : integer := 10 * const_tick_hz;   -- 10 s wait after the second 3 tries
+  
+    signal sig_round     : integer range 0 to 2 := 0;   -- which group of 3 tries: 0, 1, 2
+    
+    
 begin
 
 port_from_gui_data_ind(0) <= sig_ind;
@@ -864,7 +795,9 @@ port_from_gui_data_ind(0) <= sig_ind;
                 sig_from_len  <= sig_gui_len;
                 sig_from_trig <= '1';
                 sig_tries     <= 1;
+                sig_round     <= 0;
                 sig_timer     <= const_timeout;
+                --sig_timer     <= const_timeout;
                 sig_link      <= l_wait_echo;
               end if;
             end if;
@@ -929,11 +862,21 @@ port_from_gui_data_ind(0) <= sig_ind;
               sig_link    <= l_cmp_addr;
             end if;
 
-          when l_retry =>
+                   when l_retry =>
             if sig_tries = const_max_tries then
-              sig_show_stat <= '1';
-              sig_show_byte <= const_st_fail;
-              sig_link      <= l_show;
+              if sig_round = 0 then              -- first tries failed wait 5 
+                sig_round <= 1;
+                sig_timer <= const_backoff1;
+                sig_link  <= l_backoff;
+              elsif sig_round = 1 then           -- second  tries failed wait 10 
+                sig_round <= 2;
+                sig_timer <= const_backoff2;
+                sig_link  <= l_backoff;
+              else                               -- third tries failed give up
+                sig_show_stat <= '1';
+                sig_show_byte <= const_st_fail;
+                sig_link      <= l_show;
+              end if;
             else
               sig_tries     <= sig_tries + 1;
               sig_src       <= src_mine;
@@ -942,6 +885,21 @@ port_from_gui_data_ind(0) <= sig_ind;
               sig_timer     <= const_timeout;
               sig_link      <= l_wait_echo;
             end if;
+            
+                      when l_backoff =>
+            
+            if v_new then
+              sig_trig_ack <= sig_trig_tog;
+            end if;
+            if sig_timer = 0 then                -- wait over: start a new round of 3 tries
+              sig_tries     <= 1;
+              sig_src       <= src_mine;
+              sig_from_len  <= sig_my_len;
+              sig_from_trig <= '1';
+              sig_timer     <= const_timeout;
+              sig_link      <= l_wait_echo;
+            end if;
+            
 
           when l_wait_auth =>
             if v_new then
@@ -960,10 +918,8 @@ port_from_gui_data_ind(0) <= sig_ind;
               sig_dbg_b      <= (others => '0');
               sig_dbg_c      <= (others => '0');
               sig_dbg_seen   <= not sig_dbg_seen;
-              if sig_tries = const_max_tries then
-                sig_show_stat <= '1';
-                sig_show_byte <= const_st_fail;
-                sig_link      <= l_show;
+                            if sig_tries = const_max_tries then
+                sig_link      <= l_retry;        -- out of AUTH tries: same round logic as a failed echo
               else
                 sig_tries     <= sig_tries + 1;  -- resend AUTH only, never the message
                 sig_from_trig <= '1';
@@ -1319,3 +1275,8 @@ port_from_gui_data_ind(0) <= sig_ind;
   end process;
 
 end arch;
+
+
+
+
+

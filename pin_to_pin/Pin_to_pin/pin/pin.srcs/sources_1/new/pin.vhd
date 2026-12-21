@@ -1023,7 +1023,8 @@ proc_stats : PROCESS (sig_align_clk) BEGIN
 			                 std_logic_vector(sig_st_msgs)  & std_logic_vector(sig_st_steps);
 			sig_stats_tog <= NOT sig_stats_tog;
 						-- lock verdict for this window: nothing decoded, or more than 1 in 4 characters bad
-			IF sig_st_chars = 0 OR sig_st_code > shift_right(sig_st_chars, 2) THEN
+			IF sig_st_chars = 0 OR sig_st_code > shift_right(sig_st_chars, 2)
+   OR sig_st_disp > shift_right(sig_st_chars, 2) THEN
 				sig_lock_bad <= '1';
 			ELSE
 				sig_lock_bad <= '0';
@@ -1066,7 +1067,7 @@ proc_resync : PROCESS (sig_align_clk) BEGIN
 	IF rising_edge(sig_align_clk) THEN
 		sig_resync <= '0';
 		IF fsm_des = s2 THEN
-			IF sig_code_err = '1' THEN
+			IF sig_code_err = '1' OR sig_disp_err = '1' THEN
 				IF sig_err_run = 3 THEN          -- 4 bad characters in a row: misaligned
 					sig_err_run <= 0;
 					sig_resync  <= '1';
