@@ -9,13 +9,13 @@ I am fully disclosing all use of AI on this project. I used Claude (Anthropic) i
 - **The reference documents** (`docs/pin-vhd-reference.md` and `docs/mailbox-rsa-reference.md`) are AI generated from my code. They are not my own descriptions of each signal or port, and the VHDL wins wherever they disagree.
 - **First drafts of the README, engineering log and gallery captions** were written by Claude from my notes, my chat history and my corrections, then reworked by me.
 - **A WaveForms pulse-width script** came from a separate Gemini chat. Its purpose was to report, in nanoseconds, the widths of everything above about 2 V and everything below about 0.7 V, which is what I used to balance the receiver.
-- **Later VHDL edits.** During debugging, Claude wrote or edited parts of `pin.vhd` and `gui_mailbox.vhd` from my specifications, for example the link-loss watchdog, the clock-domain hand-off and the diagnostic reports. I tested each change on the boards.
+- **The link-loss watchdog** was implemented by AI. **The diagnostic reports** (the per-try statistics that track which bits are lost) were my design, and the AI generated and implemented them, since much of that work lived in the MATLAB GUI. I tested each change on the boards.
 - **RSA.** My lab partner, Ian Jobson, and I worked on the RSA together, using AI help and open-source GitHub code ([THIRD_PARTY.md](THIRD_PARTY.md)) to add encryption to the design that already worked. Most of the RSA code is AI-assisted or open source.
 
 ## Where AI was a helper
 
 - **LTspice.** I had not used LTspice in a while, so I asked for help finding buttons and components in the program. The schematic was built by hand and is not AI generated.
-- **Checking ideas.** I used Claude as a sounding board on circuit theory and design questions. The decisions were mine, including 8b/10b over Manchester coding, which I had known about for months, and the Analog Discovery 3 as the measurement setup. Suggestions that did not hold up were tested on the bench.
+- **Checking ideas.** I used Claude as a sounding board on circuit theory and design questions. The decisions were mine, including 8b/10b over Manchester coding, which I had known about for months, and the Analog Discovery 3 as the measurement setup. Suggestions that did not hold up were tested on the bench. One example is the MMCME2_ADV dynamic phase shift in the clock recovery: I had not heard of it, the AI suggested it, and we researched it and implemented it together.
 
 ## What I did myself
 
